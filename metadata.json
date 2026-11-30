@@ -1,0 +1,8 @@
+{
+  "name": "INVITÁ — Lo importante es la gente",
+  "description": "El marketplace de aventuras verificadas en Guatemala. Volcanes, vuelos, lagos, selva y cultura con los mejores anfitriones locales.",
+  "request": "INVITÁ marketplace de aventuras verificadas en Guatemala",
+  "capabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
