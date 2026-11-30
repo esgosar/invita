@@ -1,6 +1,11 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { dataService } from './services/dataService.js';
-import type { Experience, Host } from './types/cms';
+import type {
+  AuthSession,
+  Experience,
+  Host,
+  HostAccountSummary,
+} from './types/cms';
 import {
   buildCmsPath,
   parseAppRoute,
@@ -25,11 +30,15 @@ export function App() {
   const [loading, setLoading] = useState(true);
   const [toastMessage, setToastMessage] = useState<string>('');
 
-  // Admin passcode prompt modal & in-memory Bearer token
+  // Auth modal & in-memory Bearer session
   const [adminToken, setAdminToken] = useState<string | null>(null);
+  const [session, setSession] = useState<AuthSession | null>(null);
+  const [hostAccounts, setHostAccounts] = useState<HostAccountSummary[]>([]);
   const [adminModalOpen, setAdminModalOpen] = useState(false);
   const [needsAdminSetup, setNeedsAdminSetup] = useState(false);
+  const [adminConfigured, setAdminConfigured] = useState(true);
   const [adminSubmitting, setAdminSubmitting] = useState(false);
+  const [usernameInput, setUsernameInput] = useState('');
   const [secretInput, setSecretInput] = useState('');
   const [secretError, setSecretError] = useState('');
 
@@ -73,6 +82,21 @@ export function App() {
     }
   };
 
+  const loadHostAccounts = async (token: string) => {
+    try {
+      const res = await fetch('/api/admin/host-accounts', {
+        headers: { Authorization: `Bearer ${token}` },
+        cache: 'no-store',
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setHostAccounts(Array.isArray(data.accounts) ? data.accounts : []);
+      }
+    } catch {
+      // ignore non-fatal fetch error
+    }
+  };
+
   useEffect(() => {
     loadAll();
 
@@ -95,17 +119,23 @@ export function App() {
   }, []);
 
   const openAdminAccessModal = async () => {
-    if (adminToken) {
+    if (adminToken && session) {
       navigate(buildCmsPath('experiences'));
       return;
     }
+    setUsernameInput('');
     setSecretInput('');
     setSecretError('');
     try {
       const res = await fetch('/api/admin/status', { cache: 'no-store' });
       if (res.ok) {
         const data = await res.json();
-        setNeedsAdminSetup(Boolean(data.needsSetup));
+        const setupNeeded = Boolean(data.needsSetup);
+        setNeedsAdminSetup(setupNeeded);
+        setAdminConfigured(data.configured !== false);
+        if (setupNeeded) {
+          setUsernameInput('admin');
+        }
       }
     } catch {
       // Keep default login mode on transient error
@@ -113,7 +143,7 @@ export function App() {
     setAdminModalOpen(true);
   };
 
-  // Keyboard shortcut Ctrl + Shift + A to open private CMS modal
+  // Keyboard shortcut Ctrl + Shift + A to open login modal
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.ctrlKey && e.shiftKey && e.key.toUpperCase() === 'A') {
@@ -123,32 +153,45 @@ export function App() {
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [adminToken]);
+  }, [adminToken, session]);
 
-  // Require passcode if user navigates directly to CMS hash without an active session
+  // Require authentication if user navigates directly to CMS hash without an active session
   useEffect(() => {
-    if (route.mode === 'cms' && !adminToken && !adminModalOpen) {
+    if (route.mode === 'cms' && (!adminToken || !session) && !adminModalOpen) {
       openAdminAccessModal();
     }
-  }, [route.mode, adminToken]);
+  }, [route.mode, adminToken, session]);
+
+  // Load host credentials list for admin
+  useEffect(() => {
+    if (adminToken && session?.role === 'admin') {
+      loadHostAccounts(adminToken);
+    } else {
+      setHostAccounts([]);
+    }
+  }, [adminToken, session?.role]);
 
   // Toggle body styling between restored public storefront and private CMS
+  const isAuthenticated = Boolean(adminToken && session);
+  const isCms = route.mode === 'cms' && isAuthenticated;
+
   useEffect(() => {
-    document.body.classList.toggle('invita-public-body', route.mode !== 'cms');
+    document.body.classList.toggle('invita-public-body', !isCms);
     return () => {
       document.body.classList.remove('invita-public-body');
     };
-  }, [route.mode]);
+  }, [isCms]);
 
   // Update page metadata so private CMS routes stay noindex and title matches context
   useEffect(() => {
-    document.title =
-      route.mode === 'cms'
-        ? 'INVITÁ · Gestión Privada'
-        : 'INVITÁ — Lo importante es la gente';
+    document.title = isCms
+      ? session?.role === 'host'
+        ? `INVITÁ · ${session.label}`
+        : 'INVITÁ · Gestión Privada'
+      : 'INVITÁ — Lo importante es la gente';
 
     let robotsMeta = document.querySelector('meta[name="robots"]');
-    if (route.mode === 'cms') {
+    if (isCms) {
       if (!robotsMeta) {
         robotsMeta = document.createElement('meta');
         robotsMeta.setAttribute('name', 'robots');
@@ -158,14 +201,70 @@ export function App() {
     } else if (robotsMeta) {
       robotsMeta.remove();
     }
-  }, [route]);
+  }, [isCms, session]);
 
-  // Experience handlers
+  const isHostSession = session?.role === 'host' && Boolean(session.hostId);
+  const scopedHost = useMemo<Host | null>(() => {
+    if (!isHostSession || !session?.hostId) return null;
+    return (
+      hosts.find((h) => h.id === session.hostId) || {
+        id: session.hostId,
+        tipo: 'Guía Individual',
+        nombre: session.label,
+        insignia: 'Verificado',
+        especialidad: '',
+        fotoUrl: '/img/alatorre-logo.png',
+        biografia: '',
+        rating: 5,
+        exploradoresAtendidos: 0,
+        estado: 'Activo',
+      }
+    );
+  }, [isHostSession, session, hosts]);
+
+  const cmsExperiences = useMemo(() => {
+    if (!isHostSession || !session?.hostId) return experiences;
+    return experiences.filter(
+      (exp) =>
+        Array.isArray(exp.anfitrionesIds) &&
+        exp.anfitrionesIds.includes(session.hostId!),
+    );
+  }, [experiences, isHostSession, session]);
+
+  const canManageExperience = (exp: Experience): boolean => {
+    if (!session) return false;
+    if (session.role === 'admin') return true;
+    return Boolean(
+      session.hostId &&
+        Array.isArray(exp.anfitrionesIds) &&
+        exp.anfitrionesIds.includes(session.hostId),
+    );
+  };
+
+  // Experience handlers (enforcing host scoping)
   const handleSaveExperience = async (
     payload: Omit<Experience, 'id'> & { id?: string },
   ) => {
-    const isEdit = Boolean(payload.id);
-    await dataService.saveExperience(payload);
+    if (!session) return;
+    let safePayload = payload;
+    if (session.role === 'host' && session.hostId) {
+      if (payload.id) {
+        const existing = experiences.find((e) => e.id === payload.id);
+        if (!existing || !canManageExperience(existing)) {
+          showToast('No tenés permiso para editar esta experiencia.');
+          return;
+        }
+      }
+      safePayload = {
+        ...payload,
+        anfitrionesIds: Array.from(
+          new Set([session.hostId, ...(payload.anfitrionesIds || [])]),
+        ),
+      };
+    }
+
+    const isEdit = Boolean(safePayload.id);
+    await dataService.saveExperience(safePayload);
     const next = await dataService.getExperiences();
     setExperiences(next);
     showToast(
@@ -176,6 +275,10 @@ export function App() {
   };
 
   const handleDuplicateExperience = async (exp: Experience) => {
+    if (!canManageExperience(exp)) {
+      showToast('No tenés permiso para duplicar esta experiencia.');
+      return;
+    }
     await dataService.duplicateExperience(exp.id);
     const next = await dataService.getExperiences();
     setExperiences(next);
@@ -183,13 +286,18 @@ export function App() {
   };
 
   const handleDeleteExperience = async (exp: Experience) => {
+    if (!canManageExperience(exp)) {
+      showToast('No tenés permiso para eliminar esta experiencia.');
+      return;
+    }
     const next = await dataService.deleteExperience(exp.id);
     setExperiences(next);
     showToast(`Experiencia "${exp.titulo}" eliminada.`);
   };
 
-  // Host handlers
+  // Host handlers (admin only)
   const handleSaveHost = async (payload: Omit<Host, 'id'> & { id?: string }) => {
+    if (session?.role !== 'admin') return;
     const isEdit = Boolean(payload.id);
     await dataService.saveHost(payload);
     const next = await dataService.getHosts();
@@ -202,14 +310,64 @@ export function App() {
   };
 
   const handleDeleteHost = async (host: Host) => {
+    if (session?.role !== 'admin') return;
     const result = await dataService.deleteHost(host.id);
     setHosts(result.hosts);
     setExperiences(result.experiences);
     showToast(`Perfil de ${host.nombre} eliminado.`);
   };
 
-  // Backup handlers
+  const handleSaveHostCredentials = async (payload: {
+    hostId: string;
+    username: string;
+    password: string;
+    label: string;
+  }): Promise<{ ok: boolean; error?: string; pagesOnly?: boolean }> => {
+    if (!adminToken || session?.role !== 'admin') {
+      return { ok: false, error: 'Permisos insuficientes.' };
+    }
+    try {
+      const res = await fetch('/api/admin/host-accounts', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${adminToken}`,
+        },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        return {
+          ok: false,
+          error: data.error || 'No se pudo guardar el acceso.',
+          pagesOnly: res.status === 501,
+        };
+      }
+      await loadHostAccounts(adminToken);
+      showToast(`Acceso habilitado para ${payload.label} (@${payload.username}).`);
+      return { ok: true };
+    } catch {
+      return { ok: false, error: 'Error de conexión con el servidor.' };
+    }
+  };
+
+  const handleRemoveHostCredentials = async (hostId: string) => {
+    if (!adminToken || session?.role !== 'admin') return;
+    try {
+      await fetch(`/api/admin/host-accounts/${encodeURIComponent(hostId)}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${adminToken}` },
+      });
+      await loadHostAccounts(adminToken);
+      showToast('Acceso revocado.');
+    } catch {
+      // ignore
+    }
+  };
+
+  // Backup handlers (admin only)
   const handleExportJson = async () => {
+    if (session?.role !== 'admin') return;
     const payload = await dataService.exportDatabaseJson();
     const blob = new Blob([JSON.stringify(payload, null, 2)], {
       type: 'application/json',
@@ -229,6 +387,7 @@ export function App() {
     hosts: Host[];
     experiences: Experience[];
   }) => {
+    if (session?.role !== 'admin') return;
     const imported = await dataService.importDatabaseJson(data);
     setHosts(imported.hosts);
     setExperiences(imported.experiences);
@@ -238,6 +397,7 @@ export function App() {
   };
 
   const handleResetSeed = async () => {
+    if (session?.role !== 'admin') return;
     const seeded = await dataService.resetToSeedData();
     setHosts(seeded.hosts);
     setExperiences(seeded.experiences);
@@ -245,13 +405,42 @@ export function App() {
   };
 
   const handleCmsTabChange = (tab: CmsTab) => {
+    if (session?.role !== 'admin' && tab === 'hosts') {
+      navigate(buildCmsPath('experiences'));
+      return;
+    }
     navigate(buildCmsPath(tab));
+  };
+
+  const handleLogout = async () => {
+    const token = adminToken;
+    setAdminToken(null);
+    setSession(null);
+    setHostAccounts([]);
+    setExpFormOpen(false);
+    setBackupOpen(false);
+    navigate('/');
+    if (token) {
+      try {
+        await fetch('/api/admin/logout', {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${token}` },
+        });
+      } catch {
+        // ignore logout cleanup errors
+      }
+    }
   };
 
   const handleAdminSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    const cleanUsername = usernameInput.trim().toLowerCase();
+    if (!cleanUsername) {
+      setSecretError('Ingresá tu usuario para continuar.');
+      return;
+    }
     if (!secretInput) {
-      setSecretError('Ingresá la clave para continuar.');
+      setSecretError('Ingresá tu clave para continuar.');
       return;
     }
     if (needsAdminSetup && secretInput.length < 6) {
@@ -265,16 +454,18 @@ export function App() {
       const res = await fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ password: secretInput }),
+        body: JSON.stringify({ username: cleanUsername, password: secretInput }),
       });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok || !data.token) {
-        setSecretError(data.error || 'Clave incorrecta. Verificá tu clave.');
+      if (!res.ok || !data.token || !data.session) {
+        setSecretError(data.error || 'Usuario o clave incorrectos.');
         return;
       }
       setAdminToken(data.token);
+      setSession(data.session as AuthSession);
       setNeedsAdminSetup(false);
       setAdminModalOpen(false);
+      setUsernameInput('');
       setSecretInput('');
       setSecretError('');
       navigate(buildCmsPath('experiences'));
@@ -285,7 +476,10 @@ export function App() {
     }
   };
 
-  const isCms = route.mode === 'cms' && Boolean(adminToken);
+  const activeCmsTab: CmsTab =
+    isCms && session?.role === 'admin' && route.mode === 'cms'
+      ? route.tab
+      : 'experiences';
 
   return (
     <div
@@ -295,9 +489,10 @@ export function App() {
           : 'min-h-screen flex flex-col'
       }
     >
-      {isCms && (
+      {isCms && session && (
         <TopNavbar
-          activeTab={route.tab}
+          session={session}
+          activeTab={activeCmsTab}
           onChangeTab={handleCmsTabChange}
           onOpenPublicSite={() => navigate('/')}
           onOpenBackup={() => setBackupOpen(true)}
@@ -305,6 +500,7 @@ export function App() {
             setEditingExperience(null);
             setExpFormOpen(true);
           }}
+          onLogout={handleLogout}
         />
       )}
 
@@ -332,15 +528,17 @@ export function App() {
             />
           )}
 
-          {isCms && route.tab === 'experiences' && (
+          {isCms && activeCmsTab === 'experiences' && (
             <ExperiencesCmsModule
-              experiences={experiences}
+              experiences={cmsExperiences}
               hosts={hosts}
+              scopedHost={scopedHost}
               onCreateExperience={() => {
                 setEditingExperience(null);
                 setExpFormOpen(true);
               }}
               onEditExperience={(exp) => {
+                if (!canManageExperience(exp)) return;
                 setEditingExperience(exp);
                 setExpFormOpen(true);
               }}
@@ -350,13 +548,16 @@ export function App() {
             />
           )}
 
-          {isCms && route.tab === 'hosts' && (
+          {isCms && session?.role === 'admin' && activeCmsTab === 'hosts' && (
             <HostsCmsModule
               hosts={hosts}
               experiences={experiences}
+              hostAccounts={hostAccounts}
               onSaveHost={handleSaveHost}
               onDeleteHost={handleDeleteHost}
               onOpenExperience={(exp) => setDetailExperience(exp)}
+              onSaveHostCredentials={handleSaveHostCredentials}
+              onRemoveHostCredentials={handleRemoveHostCredentials}
             />
           )}
         </div>
@@ -368,7 +569,7 @@ export function App() {
         hosts={hosts}
         onClose={() => setDetailExperience(null)}
         onEditInCms={
-          isCms
+          isCms && detailExperience && canManageExperience(detailExperience)
             ? (exp) => {
                 setEditingExperience(exp);
                 setExpFormOpen(true);
@@ -377,7 +578,7 @@ export function App() {
         }
       />
 
-      {/* Admin Passcode Modal */}
+      {/* User & Passcode Login Modal */}
       {adminModalOpen && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#0F291E]/60 backdrop-blur-[2px]"
@@ -392,20 +593,43 @@ export function App() {
               </div>
               <div>
                 <h3 id="admin-modal-title" className="text-base font-extrabold text-[#111815]">
-                  {needsAdminSetup ? 'Configurá tu clave de administrador' : 'Acceso al Panel Administrador'}
+                  {needsAdminSetup
+                    ? 'Configurá tu acceso principal'
+                    : 'Ingresá a tu panel'}
                 </h3>
                 <p className="text-xs text-[#64748B]">
-                  {needsAdminSetup
-                    ? 'Elegí una clave (mínimo 6 caracteres) para proteger el panel de gestión.'
-                    : 'Ingresá la clave de administrador para acceder al panel.'}
+                  {!adminConfigured
+                    ? 'Falta configurar ADMIN_PASSCODE o HOST_ACCOUNTS en Cloudflare Pages.'
+                    : needsAdminSetup
+                      ? 'Definí el usuario y clave principal (mínimo 6 caracteres) para empezar.'
+                      : 'Usá tu usuario de agencia, guía anfitrión o administrador.'}
                 </p>
               </div>
             </div>
 
             <form onSubmit={handleAdminSubmit} className="space-y-3">
               <div>
+                <label htmlFor="admin-username" className="block text-xs font-bold text-[#0F291E] mb-1">
+                  Usuario
+                </label>
+                <input
+                  id="admin-username"
+                  type="text"
+                  autoComplete="username"
+                  value={usernameInput}
+                  onChange={(e) => {
+                    setUsernameInput(e.target.value);
+                    setSecretError('');
+                  }}
+                  placeholder="ej. alatorre o admin"
+                  className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1] text-sm focus:outline-none focus:border-[#0F291E]"
+                  autoFocus
+                />
+              </div>
+
+              <div>
                 <label htmlFor="admin-secret" className="block text-xs font-bold text-[#0F291E] mb-1">
-                  {needsAdminSetup ? 'Nueva clave de administrador' : 'Clave de administrador'}
+                  Clave
                 </label>
                 <input
                   id="admin-secret"
@@ -418,10 +642,9 @@ export function App() {
                   }}
                   placeholder="••••••••"
                   className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1] text-sm focus:outline-none focus:border-[#0F291E]"
-                  autoFocus
                 />
                 {secretError && (
-                  <p className="mt-1 text-xs text-[#DC2626] font-medium">{secretError}</p>
+                  <p className="mt-1.5 text-xs text-[#DC2626] font-medium">{secretError}</p>
                 )}
               </div>
 
@@ -430,7 +653,7 @@ export function App() {
                   type="button"
                   onClick={() => {
                     setAdminModalOpen(false);
-                    if (route.mode === 'cms' && !adminToken) {
+                    if (route.mode === 'cms' && !isAuthenticated) {
                       navigate('/');
                     }
                   }}
@@ -446,8 +669,8 @@ export function App() {
                   {adminSubmitting
                     ? 'Verificando...'
                     : needsAdminSetup
-                      ? 'Guardar clave y entrar'
-                      : 'Entrar al panel'}
+                      ? 'Guardar y entrar'
+                      : 'Entrar'}
                 </button>
               </div>
             </form>
@@ -462,19 +685,22 @@ export function App() {
             isOpen={expFormOpen}
             initialExperience={editingExperience}
             hosts={hosts}
+            lockedHostId={isHostSession ? session?.hostId : undefined}
             onClose={() => setExpFormOpen(false)}
             onSave={handleSaveExperience}
           />
 
-          <JsonBackupModal
-            isOpen={backupOpen}
-            onClose={() => setBackupOpen(false)}
-            onExport={handleExportJson}
-            onImport={handleImportJson}
-            onResetSeed={handleResetSeed}
-            hostsCount={hosts.length}
-            experiencesCount={experiences.length}
-          />
+          {session?.role === 'admin' && (
+            <JsonBackupModal
+              isOpen={backupOpen}
+              onClose={() => setBackupOpen(false)}
+              onExport={handleExportJson}
+              onImport={handleImportJson}
+              onResetSeed={handleResetSeed}
+              hostsCount={hosts.length}
+              experiencesCount={experiences.length}
+            />
+          )}
         </>
       )}
 

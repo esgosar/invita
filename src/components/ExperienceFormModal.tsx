@@ -19,6 +19,7 @@ interface ExperienceFormModalProps {
   isOpen: boolean;
   initialExperience: Experience | null;
   hosts: Host[];
+  lockedHostId?: string;
   onClose: () => void;
   onSave: (payload: Omit<Experience, 'id'> & { id?: string }) => Promise<void>;
 }
@@ -45,6 +46,7 @@ export const ExperienceFormModal: React.FC<ExperienceFormModalProps> = ({
   isOpen,
   initialExperience,
   hosts,
+  lockedHostId,
   onClose,
   onSave,
 }) => {
@@ -60,17 +62,24 @@ export const ExperienceFormModal: React.FC<ExperienceFormModalProps> = ({
   useEffect(() => {
     if (!isOpen) return;
     if (initialExperience) {
+      const nextHosts = lockedHostId
+        ? Array.from(new Set([lockedHostId, ...initialExperience.anfitrionesIds]))
+        : [...initialExperience.anfitrionesIds];
       setForm({
         ...initialExperience,
         incluye: [...initialExperience.incluye],
-        anfitrionesIds: [...initialExperience.anfitrionesIds],
+        anfitrionesIds: nextHosts,
       });
     } else {
-      setForm(EMPTY_FORM());
+      const fresh = EMPTY_FORM();
+      if (lockedHostId) {
+        fresh.anfitrionesIds = [lockedHostId];
+      }
+      setForm(fresh);
     }
     setNewIncludeItem('');
     setErrors({});
-  }, [isOpen, initialExperience]);
+  }, [isOpen, initialExperience, lockedHostId]);
 
   if (!isOpen) return null;
 
@@ -118,14 +127,20 @@ export const ExperienceFormModal: React.FC<ExperienceFormModalProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const validation = validateExperienceInput(form);
+    const payload = lockedHostId
+      ? {
+          ...form,
+          anfitrionesIds: Array.from(new Set([lockedHostId, ...form.anfitrionesIds])),
+        }
+      : form;
+    const validation = validateExperienceInput(payload);
     if (Object.keys(validation).length > 0) {
       setErrors(validation);
       return;
     }
     setSaving(true);
     try {
-      await onSave(form);
+      await onSave(payload);
       onClose();
     } finally {
       setSaving(false);
@@ -546,16 +561,30 @@ export const ExperienceFormModal: React.FC<ExperienceFormModalProps> = ({
                 )}
               </div>
 
-              {/* Multi-Select Host N:M */}
-              <MultiHostSelector
-                hosts={hosts}
-                selectedIds={form.anfitrionesIds}
-                onChange={(nextIds) => {
-                  setForm({ ...form, anfitrionesIds: nextIds });
-                  setErrors({ ...errors, anfitrionesIds: '' });
-                }}
-                error={errors.anfitrionesIds}
-              />
+              {/* Multi-Select Host N:M (locked for scoped host accounts) */}
+              {lockedHostId ? (
+                <div className="rounded-xl border border-[#E5E3DC] bg-[#F6F5F1] px-4 py-3">
+                  <span className="block text-xs font-bold text-[#0F291E]">
+                    Anfitrión propietario
+                  </span>
+                  <p className="text-sm font-semibold text-[#111815] mt-0.5">
+                    {hosts.find((h) => h.id === lockedHostId)?.nombre || lockedHostId}
+                  </p>
+                  <p className="text-xs text-[#64748B] mt-0.5">
+                    Esta experiencia queda vinculada únicamente a tu cuenta.
+                  </p>
+                </div>
+              ) : (
+                <MultiHostSelector
+                  hosts={hosts}
+                  selectedIds={form.anfitrionesIds}
+                  onChange={(nextIds) => {
+                    setForm({ ...form, anfitrionesIds: nextIds });
+                    setErrors({ ...errors, anfitrionesIds: '' });
+                  }}
+                  error={errors.anfitrionesIds}
+                />
+              )}
 
               {/* Visibility Toggles */}
               <div className="pt-2 flex flex-wrap gap-6">

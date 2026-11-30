@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { Eye, Pencil, Plus, Search, Star, Trash2 } from 'lucide-react';
-import type { Experience, Host } from '../types/cms';
+import { Eye, KeyRound, Pencil, Plus, Search, Star, Trash2 } from 'lucide-react';
+import type { Experience, Host, HostAccountSummary } from '../types/cms';
 import {
   filterHosts,
   formatExplorers,
@@ -15,17 +15,28 @@ import { SocialLinksRow } from './SocialLinksRow';
 interface HostsCmsModuleProps {
   hosts: Host[];
   experiences: Experience[];
+  hostAccounts?: HostAccountSummary[];
   onSaveHost: (payload: Omit<Host, 'id'> & { id?: string }) => Promise<void>;
   onDeleteHost: (host: Host) => Promise<void>;
   onOpenExperience: (exp: Experience) => void;
+  onSaveHostCredentials?: (payload: {
+    hostId: string;
+    username: string;
+    password: string;
+    label: string;
+  }) => Promise<{ ok: boolean; error?: string; pagesOnly?: boolean }>;
+  onRemoveHostCredentials?: (hostId: string) => Promise<void>;
 }
 
 export const HostsCmsModule: React.FC<HostsCmsModuleProps> = ({
   hosts,
   experiences,
+  hostAccounts = [],
   onSaveHost,
   onDeleteHost,
   onOpenExperience,
+  onSaveHostCredentials,
+  onRemoveHostCredentials,
 }) => {
   const [query, setQuery] = useState('');
   const [tipoFilter, setTipoFilter] = useState('Todos');
@@ -35,6 +46,13 @@ export const HostsCmsModule: React.FC<HostsCmsModuleProps> = ({
   const [editingHost, setEditingHost] = useState<Host | null>(null);
   const [detailHost, setDetailHost] = useState<Host | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Host | null>(null);
+
+  const [credHost, setCredHost] = useState<Host | null>(null);
+  const [credUsername, setCredUsername] = useState('');
+  const [credPassword, setCredPassword] = useState('');
+  const [credError, setCredError] = useState('');
+  const [credSaving, setCredSaving] = useState(false);
+  const [pagesSnippet, setPagesSnippet] = useState('');
 
   const filtered = useMemo(
     () => filterHosts(hosts, query, tipoFilter, insigniaFilter),
@@ -256,6 +274,42 @@ export const HostsCmsModule: React.FC<HostsCmsModuleProps> = ({
 
                       <td className="py-3.5 px-4 text-right whitespace-nowrap">
                         <div className="inline-flex items-center gap-1">
+                          {onSaveHostCredentials && (() => {
+                            const acc = hostAccounts.find((a) => a.hostId === host.id);
+                            return (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setCredHost(host);
+                                  setCredUsername(
+                                    acc?.username ||
+                                      host.nombre
+                                        .toLowerCase()
+                                        .normalize('NFD')
+                                        .replace(/[\u0300-\u036f]/g, '')
+                                        .replace(/[^a-z0-9]+/g, '')
+                                        .slice(0, 20),
+                                  );
+                                  setCredPassword('');
+                                  setCredError('');
+                                  setPagesSnippet('');
+                                }}
+                                aria-label={`Configurar acceso de ${host.nombre}`}
+                                title={
+                                  acc
+                                    ? `Usuario activo: ${acc.username}`
+                                    : 'Asignar usuario y clave'
+                                }
+                                className={`p-2 rounded-lg transition-colors ${
+                                  acc
+                                    ? 'text-[#0F766E] bg-[#F0FDFA] hover:bg-[#CCFBF1]'
+                                    : 'text-[#475569] hover:bg-[#F1F5F9] hover:text-[#0F291E]'
+                                }`}
+                              >
+                                <KeyRound className="w-4 h-4" />
+                              </button>
+                            );
+                          })()}
                           <button
                             type="button"
                             onClick={() => setDetailHost(host)}
@@ -345,6 +399,155 @@ export const HostsCmsModule: React.FC<HostsCmsModuleProps> = ({
           await onDeleteHost(host);
         }}
       />
+
+      {/* Host Credentials Modal */}
+      {credHost && onSaveHostCredentials && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#0F291E]/60 backdrop-blur-[2px]"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="host-cred-title"
+        >
+          <div className="bg-white w-full max-w-md rounded-2xl border border-[#E5E3DC] p-6 shadow-2xl space-y-4">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-[#0F291E] text-white flex items-center justify-center shrink-0">
+                <KeyRound className="w-5 h-5" aria-hidden="true" />
+              </div>
+              <div>
+                <h3 id="host-cred-title" className="text-base font-extrabold text-[#111815]">
+                  Acceso de {credHost.nombre}
+                </h3>
+                <p className="text-xs text-[#64748B]">
+                  Al iniciar sesión en &ldquo;Publicá tu experiencia&rdquo;, solo verá sus propias rutas.
+                </p>
+              </div>
+            </div>
+
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (credUsername.trim().length < 2) {
+                  setCredError('Ingresá un usuario de al menos 2 caracteres.');
+                  return;
+                }
+                if (credPassword.length < 6) {
+                  setCredError('La clave debe tener al menos 6 caracteres.');
+                  return;
+                }
+                setCredSaving(true);
+                setCredError('');
+                const result = await onSaveHostCredentials({
+                  hostId: credHost.id,
+                  username: credUsername.trim().toLowerCase(),
+                  password: credPassword,
+                  label: credHost.nombre,
+                });
+                setCredSaving(false);
+
+                const snippetObj = {
+                  username: credUsername.trim().toLowerCase(),
+                  password: credPassword,
+                  hostId: credHost.id,
+                  label: credHost.nombre,
+                };
+                if (!result.ok) {
+                  setCredError(result.error || 'No se pudo guardar el acceso.');
+                  if (result.pagesOnly) {
+                    setPagesSnippet(JSON.stringify([snippetObj]));
+                  }
+                  return;
+                }
+                setPagesSnippet(JSON.stringify([snippetObj]));
+                setCredPassword('');
+              }}
+              className="space-y-3"
+            >
+              <div>
+                <label htmlFor="cred-user" className="block text-xs font-bold text-[#0F291E] mb-1">
+                  Usuario
+                </label>
+                <input
+                  id="cred-user"
+                  type="text"
+                  value={credUsername}
+                  onChange={(e) => {
+                    setCredUsername(e.target.value);
+                    setCredError('');
+                  }}
+                  placeholder="ej. alatorre"
+                  className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1] text-sm focus:outline-none focus:border-[#0F291E]"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="cred-pass" className="block text-xs font-bold text-[#0F291E] mb-1">
+                  Clave de acceso (mín. 6 caracteres)
+                </label>
+                <input
+                  id="cred-pass"
+                  type="password"
+                  value={credPassword}
+                  onChange={(e) => {
+                    setCredPassword(e.target.value);
+                    setCredError('');
+                  }}
+                  placeholder="••••••••"
+                  className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1] text-sm focus:outline-none focus:border-[#0F291E]"
+                />
+              </div>
+
+              {credError && (
+                <p className="text-xs text-[#DC2626] font-medium">{credError}</p>
+              )}
+
+              {pagesSnippet && (
+                <div className="rounded-xl bg-[#F6F5F1] border border-[#E5E3DC] p-3 space-y-1.5">
+                  <p className="text-[11px] font-bold text-[#0F291E]">
+                    Para Cloudflare Pages (variable HOST_ACCOUNTS):
+                  </p>
+                  <code className="block text-[11px] break-all text-[#334155] bg-white p-2 rounded border border-[#E5E3DC]">
+                    {pagesSnippet}
+                  </code>
+                </div>
+              )}
+
+              <div className="flex items-center justify-between gap-2 pt-2">
+                <div>
+                  {onRemoveHostCredentials &&
+                    hostAccounts.some((a) => a.hostId === credHost.id && a.source === 'runtime') && (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await onRemoveHostCredentials(credHost.id);
+                          setCredHost(null);
+                        }}
+                        className="text-xs font-semibold text-[#DC2626] hover:underline"
+                      >
+                        Revocar acceso
+                      </button>
+                    )}
+                </div>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setCredHost(null)}
+                    className="px-4 py-2 rounded-lg border border-[#CBD5E1] text-sm font-semibold text-[#334155]"
+                  >
+                    Cerrar
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={credSaving}
+                    className="px-4 py-2 rounded-lg bg-[#EA580C] hover:bg-[#C2410C] disabled:opacity-60 text-white text-sm font-bold"
+                  >
+                    {credSaving ? 'Guardando...' : 'Guardar acceso'}
+                  </button>
+                </div>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

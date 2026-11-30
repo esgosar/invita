@@ -73,3 +73,18 @@ export interface ImagePreset {
   url: string;
   category: 'experience' | 'host';
 }
+
+export interface AuthSession {
+  role: 'admin' | 'host';
+  username: string;
+  label: string;
+  hostId?: string;
+}
+
+export interface HostAccountSummary {
+  hostId: string;
+  username: string;
+  label?: string;
+  source: 'env' | 'runtime';
+}
+

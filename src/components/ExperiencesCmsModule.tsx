@@ -23,6 +23,7 @@ import { StackedHostAvatars } from './StackedHostAvatars';
 interface ExperiencesCmsModuleProps {
   experiences: Experience[];
   hosts: Host[];
+  scopedHost?: Host | null;
   onCreateExperience: () => void;
   onEditExperience: (exp: Experience) => void;
   onDuplicateExperience: (exp: Experience) => Promise<void>;
@@ -33,6 +34,7 @@ interface ExperiencesCmsModuleProps {
 export const ExperiencesCmsModule: React.FC<ExperiencesCmsModuleProps> = ({
   experiences,
   hosts,
+  scopedHost = null,
   onCreateExperience,
   onEditExperience,
   onDuplicateExperience,
@@ -81,11 +83,14 @@ export const ExperiencesCmsModule: React.FC<ExperiencesCmsModuleProps> = ({
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl sm:text-3xl font-extrabold text-[#0F291E]">
-            Gestión de Experiencias
+            {scopedHost
+              ? `Mis Experiencias · ${scopedHost.nombre}`
+              : 'Gestión de Experiencias'}
           </h1>
           <p className="text-sm text-[#475569] mt-1">
-            Creá, duplicá y conectá cada salida con uno o varios anfitriones
-            verificados.
+            {scopedHost
+              ? 'Publicá, editá y controlá los cupos de tus propias salidas en INVITÁ.'
+              : 'Creá, duplicá y conectá cada salida con uno o varios anfitriones verificados.'}
           </p>
         </div>
 
@@ -132,7 +137,11 @@ export const ExperiencesCmsModule: React.FC<ExperiencesCmsModuleProps> = ({
       </div>
 
       {/* Filter Bar */}
-      <div className="bg-white rounded-xl border border-[#E5E3DC] p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+      <div
+        className={`bg-white rounded-xl border border-[#E5E3DC] p-4 grid grid-cols-1 sm:grid-cols-2 ${
+          scopedHost ? 'lg:grid-cols-3' : 'lg:grid-cols-4'
+        } gap-3`}
+      >
         <div className="relative">
           <Search
             className="w-4 h-4 text-[#64748B] absolute left-3 top-1/2 -translate-y-1/2"
@@ -176,19 +185,21 @@ export const ExperiencesCmsModule: React.FC<ExperiencesCmsModuleProps> = ({
           ))}
         </select>
 
-        <select
-          value={hostFilter}
-          onChange={(e) => setHostFilter(e.target.value)}
-          aria-label="Filtrar por anfitrión asignado"
-          className="h-10 px-3 rounded-lg border border-[#CBD5E1] text-sm bg-white focus:outline-none focus:border-[#0F291E]"
-        >
-          <option value="Todos">Todos los anfitriones</option>
-          {hosts.map((host) => (
-            <option key={host.id} value={host.id}>
-              {host.nombre} ({host.tipo})
-            </option>
-          ))}
-        </select>
+        {!scopedHost && (
+          <select
+            value={hostFilter}
+            onChange={(e) => setHostFilter(e.target.value)}
+            aria-label="Filtrar por anfitrión asignado"
+            className="h-10 px-3 rounded-lg border border-[#CBD5E1] text-sm bg-white focus:outline-none focus:border-[#0F291E]"
+          >
+            <option value="Todos">Todos los anfitriones</option>
+            {hosts.map((host) => (
+              <option key={host.id} value={host.id}>
+                {host.nombre} ({host.tipo})
+              </option>
+            ))}
+          </select>
+        )}
       </div>
 
       {/* Table */}
