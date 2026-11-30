@@ -8,20 +8,12 @@ const __dirname = path.dirname(__filename);
 const app = express();
 const port = 3000;
 
-// Serve static files from /web and root
-app.use(express.static(path.join(__dirname, 'web')));
-app.use(express.static(path.join(__dirname)));
+app.use(express.static(path.join(__dirname, 'dist')));
 
-app.get('*', (req, res) => {
-  const cleanPath = req.path === '/' ? '/index.html' : req.path;
-  const filePath = path.join(__dirname, 'web', cleanPath);
-  res.sendFile(filePath, (err) => {
-    if (err) {
-      res.sendFile(path.join(__dirname, 'web', 'index.html'));
-    }
-  });
+app.get('*', (_req, res) => {
+  res.sendFile(path.join(__dirname, 'dist', 'index.html'));
 });
 
 app.listen(port, '0.0.0.0', () => {
-  console.log(`INVITÁ server running at http://0.0.0.0:${port}`);
+  console.log(`INVITÁ production server running at http://0.0.0.0:${port}`);
 });

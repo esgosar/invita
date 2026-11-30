@@ -1,0 +1,584 @@
+import React, { useEffect, useState } from 'react';
+import { Plus, Trash2, X } from 'lucide-react';
+import type {
+  DifficultyType,
+  ElementType,
+  Experience,
+  Host,
+} from '../types/cms';
+import {
+  ELEMENT_ORDER,
+  INVITA_IMAGE_PRESETS,
+  validateExperienceInput,
+} from '../utils/cmsLogic';
+import { ExperienceCard } from './ExperienceCard';
+import { MultiHostSelector } from './MultiHostSelector';
+
+interface ExperienceFormModalProps {
+  isOpen: boolean;
+  initialExperience: Experience | null;
+  hosts: Host[];
+  onClose: () => void;
+  onSave: (payload: Omit<Experience, 'id'> & { id?: string }) => Promise<void>;
+}
+
+const EMPTY_FORM = (): Omit<Experience, 'id'> => ({
+  titulo: '',
+  destino: 'Sacatepéquez',
+  elemento: 'Fuego',
+  precioGTQ: 550,
+  fechaSalida: '2026-12-28',
+  duracion: '2 días / 1 noche',
+  cuposTotales: 12,
+  cuposDisponibles: 12,
+  dificultad: 'Intermedio',
+  imagenPrincipal: '/img/acatenango.webp',
+  descripcion: '',
+  incluye: ['Transporte ida y vuelta', 'Guías certificados'],
+  anfitrionesIds: [],
+  destacada: true,
+  idealParaGrupo: true,
+});
+
+export const ExperienceFormModal: React.FC<ExperienceFormModalProps> = ({
+  isOpen,
+  initialExperience,
+  hosts,
+  onClose,
+  onSave,
+}) => {
+  const [form, setForm] = useState<Omit<Experience, 'id'> & { id?: string }>(
+    EMPTY_FORM(),
+  );
+  const [newIncludeItem, setNewIncludeItem] = useState('');
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    if (initialExperience) {
+      setForm({
+        ...initialExperience,
+        incluye: [...initialExperience.incluye],
+        anfitrionesIds: [...initialExperience.anfitrionesIds],
+      });
+    } else {
+      setForm(EMPTY_FORM());
+    }
+    setNewIncludeItem('');
+    setErrors({});
+  }, [isOpen, initialExperience]);
+
+  if (!isOpen) return null;
+
+  const experiencePresets = INVITA_IMAGE_PRESETS.filter(
+    (p) => p.category === 'experience',
+  );
+
+  const handleAddInclude = () => {
+    const trimmed = newIncludeItem.trim();
+    if (!trimmed) return;
+    setForm((prev) => ({ ...prev, incluye: [...prev.incluye, trimmed] }));
+    setNewIncludeItem('');
+  };
+
+  const handleRemoveInclude = (index: number) => {
+    setForm((prev) => ({
+      ...prev,
+      incluye: prev.incluye.filter((_, idx) => idx !== index),
+    }));
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const validation = validateExperienceInput(form);
+    if (Object.keys(validation).length > 0) {
+      setErrors(validation);
+      return;
+    }
+    setSaving(true);
+    try {
+      await onSave(form);
+      onClose();
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const previewExperience: Experience = {
+    id: form.id || 'preview',
+    titulo: form.titulo.trim() || 'Título de tu nueva aventura en Guatemala',
+    destino: form.destino.trim() || 'Destino',
+    elemento: form.elemento,
+    precioGTQ: Number(form.precioGTQ) || 0,
+    fechaSalida: form.fechaSalida,
+    duracion: form.duracion.trim() || 'Por definir',
+    cuposTotales: Number(form.cuposTotales) || 1,
+    cuposDisponibles: Number(form.cuposDisponibles) || 0,
+    dificultad: form.dificultad,
+    imagenPrincipal: form.imagenPrincipal,
+    descripcion: form.descripcion,
+    incluye: form.incluye,
+    anfitrionesIds: form.anfitrionesIds,
+    destacada: form.destacada,
+    idealParaGrupo: form.idealParaGrupo,
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#0F291E]/60 backdrop-blur-[2px]"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="exp-form-title"
+    >
+      <div className="bg-[#F6F5F1] w-full max-w-5xl max-h-[92vh] rounded-2xl border border-[#E5E3DC] shadow-2xl overflow-hidden flex flex-col">
+        <div className="bg-white px-6 py-4 border-b border-[#E5E3DC] flex items-center justify-between gap-4">
+          <div>
+            <h2 id="exp-form-title" className="text-lg font-extrabold text-[#0F291E]">
+              {initialExperience ? 'Editar experiencia' : 'Crear nueva experiencia'}
+            </h2>
+            <p className="text-xs text-[#64748B]">
+              Asigná uno o varios anfitriones (agencia + guías) y revisá la vista
+              previa en tiempo real.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Cerrar editor de experiencia"
+            className="w-9 h-9 rounded-lg flex items-center justify-center text-[#475569] hover:bg-[#F6F5F1]"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} className="flex-1 flex flex-col min-h-0">
+          <div className="flex-1 overflow-y-auto p-6">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            {/* Form Column */}
+            <div className="lg:col-span-7 bg-white rounded-2xl border border-[#E5E3DC] p-5 space-y-4">
+              <div>
+                <label
+                  htmlFor="exp-titulo"
+                  className="block text-xs font-bold text-[#0F291E] mb-1"
+                >
+                  Título de la experiencia
+                </label>
+                <input
+                  id="exp-titulo"
+                  type="text"
+                  value={form.titulo}
+                  onChange={(e) => {
+                    setForm({ ...form, titulo: e.target.value });
+                    setErrors({ ...errors, titulo: '' });
+                  }}
+                  placeholder="Ej. Amanecer en la cumbre del Acatenango"
+                  className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1] text-sm focus:outline-none focus:border-[#0F291E]"
+                />
+                {errors.titulo && (
+                  <p className="mt-1 text-xs text-[#DC2626]">{errors.titulo}</p>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label
+                    htmlFor="exp-destino"
+                    className="block text-xs font-bold text-[#0F291E] mb-1"
+                  >
+                    Destino / Depto.
+                  </label>
+                  <input
+                    id="exp-destino"
+                    type="text"
+                    value={form.destino}
+                    onChange={(e) => {
+                      setForm({ ...form, destino: e.target.value });
+                      setErrors({ ...errors, destino: '' });
+                    }}
+                    placeholder="Sacatepéquez"
+                    className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1] text-sm focus:outline-none focus:border-[#0F291E]"
+                  />
+                  {errors.destino && (
+                    <p className="mt-1 text-xs text-[#DC2626]">{errors.destino}</p>
+                  )}
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="exp-elemento"
+                    className="block text-xs font-bold text-[#0F291E] mb-1"
+                  >
+                    Elemento
+                  </label>
+                  <select
+                    id="exp-elemento"
+                    value={form.elemento}
+                    onChange={(e) =>
+                      setForm({ ...form, elemento: e.target.value as ElementType })
+                    }
+                    className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1] text-sm bg-white focus:outline-none focus:border-[#0F291E]"
+                  >
+                    {ELEMENT_ORDER.map((el) => (
+                      <option key={el} value={el}>
+                        {el}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="exp-dificultad"
+                    className="block text-xs font-bold text-[#0F291E] mb-1"
+                  >
+                    Dificultad
+                  </label>
+                  <select
+                    id="exp-dificultad"
+                    value={form.dificultad}
+                    onChange={(e) =>
+                      setForm({
+                        ...form,
+                        dificultad: e.target.value as DifficultyType,
+                      })
+                    }
+                    className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1] text-sm bg-white focus:outline-none focus:border-[#0F291E]"
+                  >
+                    <option value="Principiante">Principiante</option>
+                    <option value="Intermedio">Intermedio</option>
+                    <option value="Exigente">Exigente</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <div>
+                  <label
+                    htmlFor="exp-precio"
+                    className="block text-xs font-bold text-[#0F291E] mb-1"
+                  >
+                    Precio (GTQ)
+                  </label>
+                  <input
+                    id="exp-precio"
+                    type="number"
+                    min={1}
+                    value={form.precioGTQ}
+                    onChange={(e) => {
+                      setForm({ ...form, precioGTQ: Number(e.target.value) });
+                      setErrors({ ...errors, precioGTQ: '' });
+                    }}
+                    className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1] text-sm tabular-nums focus:outline-none focus:border-[#0F291E]"
+                  />
+                  {errors.precioGTQ && (
+                    <p className="mt-1 text-xs text-[#DC2626]">{errors.precioGTQ}</p>
+                  )}
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="exp-fecha"
+                    className="block text-xs font-bold text-[#0F291E] mb-1"
+                  >
+                    Fecha salida
+                  </label>
+                  <input
+                    id="exp-fecha"
+                    type="date"
+                    value={form.fechaSalida}
+                    onChange={(e) => {
+                      setForm({ ...form, fechaSalida: e.target.value });
+                      setErrors({ ...errors, fechaSalida: '' });
+                    }}
+                    className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1] text-sm tabular-nums focus:outline-none focus:border-[#0F291E]"
+                  />
+                  {errors.fechaSalida && (
+                    <p className="mt-1 text-xs text-[#DC2626]">
+                      {errors.fechaSalida}
+                    </p>
+                  )}
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="exp-cupos-totales"
+                    className="block text-xs font-bold text-[#0F291E] mb-1"
+                  >
+                    Cupos totales
+                  </label>
+                  <input
+                    id="exp-cupos-totales"
+                    type="number"
+                    min={1}
+                    value={form.cuposTotales}
+                    onChange={(e) => {
+                      setForm({ ...form, cuposTotales: Number(e.target.value) });
+                      setErrors({ ...errors, cuposTotales: '' });
+                    }}
+                    className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1] text-sm tabular-nums focus:outline-none focus:border-[#0F291E]"
+                  />
+                  {errors.cuposTotales && (
+                    <p className="mt-1 text-xs text-[#DC2626]">
+                      {errors.cuposTotales}
+                    </p>
+                  )}
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="exp-cupos-disp"
+                    className="block text-xs font-bold text-[#0F291E] mb-1"
+                  >
+                    Cupos libres
+                  </label>
+                  <input
+                    id="exp-cupos-disp"
+                    type="number"
+                    min={0}
+                    value={form.cuposDisponibles}
+                    onChange={(e) => {
+                      setForm({
+                        ...form,
+                        cuposDisponibles: Number(e.target.value),
+                      });
+                      setErrors({ ...errors, cuposDisponibles: '' });
+                    }}
+                    className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1] text-sm tabular-nums focus:outline-none focus:border-[#0F291E]"
+                  />
+                  {errors.cuposDisponibles && (
+                    <p className="mt-1 text-xs text-[#DC2626]">
+                      {errors.cuposDisponibles}
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label
+                    htmlFor="exp-duracion"
+                    className="block text-xs font-bold text-[#0F291E] mb-1"
+                  >
+                    Duración
+                  </label>
+                  <input
+                    id="exp-duracion"
+                    type="text"
+                    value={form.duracion}
+                    onChange={(e) => {
+                      setForm({ ...form, duracion: e.target.value });
+                      setErrors({ ...errors, duracion: '' });
+                    }}
+                    placeholder="Ej. 2 días / 1 noche"
+                    className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1] text-sm focus:outline-none focus:border-[#0F291E]"
+                  />
+                  {errors.duracion && (
+                    <p className="mt-1 text-xs text-[#DC2626]">{errors.duracion}</p>
+                  )}
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="exp-imagen"
+                    className="block text-xs font-bold text-[#0F291E] mb-1"
+                  >
+                    Imagen principal (URL o galería INVITÁ)
+                  </label>
+                  <input
+                    id="exp-imagen"
+                    type="text"
+                    value={form.imagenPrincipal}
+                    onChange={(e) => {
+                      setForm({ ...form, imagenPrincipal: e.target.value });
+                      setErrors({ ...errors, imagenPrincipal: '' });
+                    }}
+                    className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1] text-sm focus:outline-none focus:border-[#0F291E]"
+                  />
+                  {errors.imagenPrincipal && (
+                    <p className="mt-1 text-xs text-[#DC2626]">
+                      {errors.imagenPrincipal}
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              {/* Quick preset gallery */}
+              <div className="flex flex-wrap gap-1.5">
+                {experiencePresets.map((preset) => (
+                  <button
+                    key={preset.url}
+                    type="button"
+                    onClick={() =>
+                      setForm({ ...form, imagenPrincipal: preset.url })
+                    }
+                    className={`px-2.5 py-1 rounded-md text-[11px] font-semibold border transition-colors ${
+                      form.imagenPrincipal === preset.url
+                        ? 'bg-[#0F291E] text-white border-[#0F291E]'
+                        : 'bg-[#F6F5F1] text-[#334155] border-[#E5E3DC] hover:border-[#0F291E]/40'
+                    }`}
+                  >
+                    {preset.label}
+                  </button>
+                ))}
+              </div>
+
+              <div>
+                <label
+                  htmlFor="exp-descripcion"
+                  className="block text-xs font-bold text-[#0F291E] mb-1"
+                >
+                  Descripción de la experiencia
+                </label>
+                <textarea
+                  id="exp-descripcion"
+                  rows={3}
+                  value={form.descripcion}
+                  onChange={(e) => {
+                    setForm({ ...form, descripcion: e.target.value });
+                    setErrors({ ...errors, descripcion: '' });
+                  }}
+                  placeholder="Contale a la mara qué incluye el recorrido, vistas y puntos clave..."
+                  className="w-full p-3 rounded-lg border border-[#CBD5E1] text-sm focus:outline-none focus:border-[#0F291E]"
+                />
+                {errors.descripcion && (
+                  <p className="mt-1 text-xs text-[#DC2626]">
+                    {errors.descripcion}
+                  </p>
+                )}
+              </div>
+
+              {/* Qué incluye */}
+              <div className="space-y-2">
+                <span className="block text-xs font-bold text-[#0F291E]">
+                  ¿Qué incluye? ({form.incluye.length})
+                </span>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={newIncludeItem}
+                    onChange={(e) => setNewIncludeItem(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        handleAddInclude();
+                      }
+                    }}
+                    placeholder="Ej. Equipo de camping, cena caliente..."
+                    aria-label="Agregar elemento incluido"
+                    className="flex-1 h-9 px-3 rounded-lg border border-[#CBD5E1] text-sm focus:outline-none focus:border-[#0F291E]"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleAddInclude}
+                    className="inline-flex items-center gap-1 px-3 h-9 rounded-lg bg-[#F6F5F1] border border-[#CBD5E1] text-xs font-semibold text-[#0F291E] hover:bg-[#EAE8E0]"
+                  >
+                    <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                    Agregar
+                  </button>
+                </div>
+                {form.incluye.length > 0 && (
+                  <ul className="flex flex-wrap gap-2">
+                    {form.incluye.map((item, idx) => (
+                      <li
+                        key={`${item}-${idx}`}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#F6F5F1] border border-[#E5E3DC] text-xs text-[#334155]"
+                      >
+                        <span>{item}</span>
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveInclude(idx)}
+                          aria-label={`Eliminar ${item}`}
+                          className="text-[#64748B] hover:text-[#DC2626]"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+
+              {/* Multi-Select Host N:M */}
+              <MultiHostSelector
+                hosts={hosts}
+                selectedIds={form.anfitrionesIds}
+                onChange={(nextIds) => {
+                  setForm({ ...form, anfitrionesIds: nextIds });
+                  setErrors({ ...errors, anfitrionesIds: '' });
+                }}
+                error={errors.anfitrionesIds}
+              />
+
+              {/* Visibility Toggles */}
+              <div className="pt-2 flex flex-wrap gap-6">
+                <label className="inline-flex items-center gap-2 text-sm text-[#111815] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={form.destacada}
+                    onChange={(e) =>
+                      setForm({ ...form, destacada: e.target.checked })
+                    }
+                    className="w-4 h-4 accent-[#EA580C]"
+                  />
+                  <span className="font-medium">
+                    Destacada (&ldquo;Salidas que se llenan rápido&rdquo;)
+                  </span>
+                </label>
+
+                <label className="inline-flex items-center gap-2 text-sm text-[#111815] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={form.idealParaGrupo}
+                    onChange={(e) =>
+                      setForm({ ...form, idealParaGrupo: e.target.checked })
+                    }
+                    className="w-4 h-4 accent-[#0F291E]"
+                  />
+                  <span className="font-medium">
+                    Ideal para grupo (&ldquo;Para ir con la mara&rdquo;)
+                  </span>
+                </label>
+              </div>
+            </div>
+
+            {/* Live Preview Column */}
+            <div className="lg:col-span-5 lg:sticky lg:top-0 space-y-3">
+              <div className="bg-white rounded-2xl border border-[#E5E3DC] p-4">
+                <p className="text-xs font-bold text-[#0F291E] mb-1">
+                  Vista previa en la plataforma
+                </p>
+                <p className="text-xs text-[#64748B] mb-4">
+                  Así se verá la tarjeta pública con los anfitriones apilados.
+                </p>
+                <ExperienceCard experience={previewExperience} hosts={hosts} />
+              </div>
+            </div>
+          </div>
+          </div>
+
+          <div className="bg-white px-6 py-3.5 border-t border-[#E5E3DC] flex items-center justify-end gap-3 shrink-0">
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-4 py-2 rounded-lg border border-[#CBD5E1] bg-white text-sm font-semibold text-[#334155] hover:bg-[#F8FAFC]"
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              disabled={saving}
+              className="px-5 py-2 rounded-lg bg-[#EA580C] hover:bg-[#C2410C] text-white text-sm font-bold transition-colors disabled:opacity-60"
+            >
+              {saving
+                ? 'Guardando...'
+                : initialExperience
+                  ? 'Guardar cambios'
+                  : 'Publicar experiencia'}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+};

@@ -1,0 +1,125 @@
+import React from 'react';
+import { ExternalLink, Plus } from 'lucide-react';
+import type { CmsTab } from '../utils/routing';
+
+interface TopNavbarProps {
+  activeTab: CmsTab;
+  onChangeTab: (tab: CmsTab) => void;
+  onOpenPublicSite: () => void;
+  onOpenBackup: () => void;
+  onQuickCreateExperience: () => void;
+}
+
+export const TopNavbar: React.FC<TopNavbarProps> = ({
+  activeTab,
+  onChangeTab,
+  onOpenPublicSite,
+  onOpenBackup,
+  onQuickCreateExperience,
+}) => {
+  const navBtnClass = (isActive: boolean) =>
+    `px-1 py-2 text-sm font-semibold border-b-2 transition-colors whitespace-nowrap shrink-0 ${
+      isActive
+        ? 'border-[#EA580C] text-[#0F291E]'
+        : 'border-transparent text-[#475569] hover:text-[#0F291E]'
+    }`;
+
+  return (
+    <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-sm border-b border-[#E5E3DC]">
+      <div className="max-w-[1280px] mx-auto px-4 sm:px-8 h-14 sm:h-16 flex items-center justify-between gap-4 sm:gap-8">
+        {/* Zone 1: Brand wordmark */}
+        <button
+          type="button"
+          onClick={() => onChangeTab('experiences')}
+          aria-label="INVITÁ CMS, inicio del panel"
+          className="text-[22px] font-extrabold tracking-tight text-[#0F291E] whitespace-nowrap shrink-0 focus-visible:outline-[#EA580C]"
+        >
+          INVIT<span className="invita-tilde">A</span>
+        </button>
+
+        {/* Zone 2: Private CMS navigation links */}
+        <nav
+          aria-label="Navegación privada CMS"
+          className="hidden md:flex items-center gap-7"
+        >
+          <button
+            type="button"
+            onClick={() => onChangeTab('experiences')}
+            className={navBtnClass(activeTab === 'experiences')}
+          >
+            Experiencias
+          </button>
+          <button
+            type="button"
+            onClick={() => onChangeTab('hosts')}
+            className={navBtnClass(activeTab === 'hosts')}
+          >
+            Anfitriones
+          </button>
+          <button
+            type="button"
+            onClick={onOpenBackup}
+            className={navBtnClass(false)}
+          >
+            Respaldo JSON
+          </button>
+          <button
+            type="button"
+            onClick={onOpenPublicSite}
+            className={`${navBtnClass(false)} inline-flex items-center gap-1.5`}
+          >
+            <span>Ver sitio</span>
+            <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+          </button>
+        </nav>
+
+        {/* Zone 3: 1 primary CTA */}
+        <div className="shrink-0">
+          <button
+            type="button"
+            onClick={onQuickCreateExperience}
+            className="inline-flex items-center gap-1.5 px-3.5 sm:px-4 py-2 rounded-lg bg-[#0F291E] hover:bg-[#193E2E] text-white text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0"
+          >
+            <Plus className="w-4 h-4" aria-hidden="true" />
+            <span>Publicar ruta</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Mobile navigation strip */}
+      <nav
+        aria-label="Navegación privada móvil"
+        className="md:hidden border-t border-[#F0EFEA] px-4 flex items-center justify-between gap-3 overflow-x-auto"
+      >
+        <button
+          type="button"
+          onClick={() => onChangeTab('experiences')}
+          className={navBtnClass(activeTab === 'experiences')}
+        >
+          Experiencias
+        </button>
+        <button
+          type="button"
+          onClick={() => onChangeTab('hosts')}
+          className={navBtnClass(activeTab === 'hosts')}
+        >
+          Anfitriones
+        </button>
+        <button
+          type="button"
+          onClick={onOpenBackup}
+          className={navBtnClass(false)}
+        >
+          Respaldo
+        </button>
+        <button
+          type="button"
+          onClick={onOpenPublicSite}
+          className={navBtnClass(false)}
+        >
+          Ver sitio
+        </button>
+      </nav>
+    </header>
+  );
+};

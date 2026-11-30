@@ -1,0 +1,67 @@
+@import "tailwindcss";
+
+@font-face {
+  font-family: "Plus Jakarta Sans";
+  src: url("/fonts/plus-jakarta-sans.woff2") format("woff2");
+  font-weight: 200 800;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Melodrame";
+  src: url("/fonts/relationship.ttf") format("truetype");
+  font-display: swap;
+}
+
+@layer base {
+  :root {
+    --invita-forest: #0f291e;
+    --invita-forest-deep: #091b13;
+    --invita-charcoal: #18201d;
+    --invita-sand: #f6f5f1;
+    --invita-terracotta: #ea580c;
+    --invita-amber: #d97706;
+  }
+
+  html {
+    font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    background-color: var(--invita-sand);
+    color: #111815;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+}
+
+.font-melodrame {
+  font-family: "Melodrame", Georgia, serif;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.invita-tilde {
+  position: relative;
+  display: inline-block;
+}
+
+.invita-tilde::after {
+  content: "";
+  position: absolute;
+  left: 52%;
+  top: -0.18em;
+  width: 0.36em;
+  height: 0.095em;
+  border-radius: 999px;
+  background-color: #ea580c;
+  transform: translateX(-50%) rotate(-26deg);
+}

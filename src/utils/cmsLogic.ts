@@ -1,0 +1,351 @@
+import type { ElementType, Experience, Host, ImagePreset } from '../types/cms';
+
+export interface ElementMeta {
+  id: ElementType;
+  label: string;
+  tagline: string;
+  dotColor: string;
+  accentBg: string;
+  accentText: string;
+}
+
+export const ELEMENTS_META: Record<ElementType, ElementMeta> = {
+  Fuego: {
+    id: 'Fuego',
+    label: 'Fuego',
+    tagline: 'Volcanes, cumbres y fogatas',
+    dotColor: '#EA580C',
+    accentBg: '#FFF7ED',
+    accentText: '#C2410C',
+  },
+  Agua: {
+    id: 'Agua',
+    label: 'Agua',
+    tagline: 'Lagos, pozas, surf y ríos',
+    dotColor: '#0284C7',
+    accentBg: '#F0F9FF',
+    accentText: '#0369A1',
+  },
+  Tierra: {
+    id: 'Tierra',
+    label: 'Tierra',
+    tagline: 'Selva, cañones y bosque nuboso',
+    dotColor: '#0F766E',
+    accentBg: '#F0FDFA',
+    accentText: '#115E59',
+  },
+  Aire: {
+    id: 'Aire',
+    label: 'Aire',
+    tagline: 'Parapente, vuelos y miradores',
+    dotColor: '#0369A1',
+    accentBg: '#EFF6FF',
+    accentText: '#1D4ED8',
+  },
+  Espíritu: {
+    id: 'Espíritu',
+    label: 'Espíritu',
+    tagline: 'Cultura maya, cacao y conexión',
+    dotColor: '#7C3AED',
+    accentBg: '#F5F3FF',
+    accentText: '#6D28D9',
+  },
+};
+
+export const ELEMENT_ORDER: ElementType[] = [
+  'Fuego',
+  'Agua',
+  'Tierra',
+  'Aire',
+  'Espíritu',
+];
+
+export const INVITA_IMAGE_PRESETS: ImagePreset[] = [
+  { label: 'Volcán Acatenango', url: '/img/acatenango.webp', category: 'experience' },
+  { label: 'Semuc Champey / Selva', url: '/img/momento3.webp', category: 'experience' },
+  { label: 'Laguna / Mirador', url: '/img/chuiraxamolo1.jpeg', category: 'experience' },
+  { label: 'El Paredón / Agua', url: '/img/momento4.webp', category: 'experience' },
+  { label: 'Parapente en Atitlán', url: '/img/santamaria.webp', category: 'experience' },
+  { label: 'Rostro Maya Amanecer', url: '/img/rostromaya4.webp', category: 'experience' },
+  { label: 'Volcán de Fuego', url: '/img/fuego2.webp', category: 'experience' },
+  { label: 'Lago de Atitlán', url: '/img/atitlan.webp', category: 'experience' },
+  { label: 'San Pedro La Laguna', url: '/img/sanpedro.webp', category: 'experience' },
+  { label: 'Cultura & Cocina', url: '/img/momento2.webp', category: 'experience' },
+  { label: 'A La Torre GT (Logo)', url: '/img/alatorre-logo.png', category: 'host' },
+  { label: 'Guía Jef', url: '/img/jef1.webp', category: 'host' },
+  { label: 'Guía Natalia', url: '/img/natalia1.webp', category: 'host' },
+  { label: 'Guía Pablo', url: '/img/pablo1.webp', category: 'host' },
+  { label: 'Guía Rony', url: '/img/rony1.webp', category: 'host' },
+];
+
+export function formatGTQ(amount: number): string {
+  const safe = Number.isFinite(amount) ? Math.max(0, Math.round(amount)) : 0;
+  return `Q ${safe.toLocaleString('es-GT')}`;
+}
+
+export function formatExplorers(count: number): string {
+  const safe = Number.isFinite(count) ? Math.max(0, Math.round(count)) : 0;
+  return `+${safe.toLocaleString('es-GT')}`;
+}
+
+export function formatDateShort(dateStr: string): string {
+  if (!dateStr) return 'Por confirmar';
+  const parsed = new Date(`${dateStr}T12:00:00`);
+  if (Number.isNaN(parsed.getTime())) return dateStr;
+  return parsed.toLocaleDateString('es-GT', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  });
+}
+
+/**
+ * Resolves the N:M relationship between an experience and its assigned hosts.
+ * Agencies appear first, followed by individual guides, preserving deterministic order.
+ */
+export function resolveExperienceHosts(
+  experience: Pick<Experience, 'anfitrionesIds'>,
+  hosts: Host[],
+): Host[] {
+  const hostMap = new Map(hosts.map((h) => [h.id, h]));
+  const resolved: Host[] = [];
+  const seen = new Set<string>();
+
+  for (const id of experience.anfitrionesIds || []) {
+    if (seen.has(id)) continue;
+    const found = hostMap.get(id);
+    if (found) {
+      seen.add(id);
+      resolved.push(found);
+    }
+  }
+
+  return resolved.sort((a, b) => {
+    if (a.tipo === 'Agencia' && b.tipo !== 'Agencia') return -1;
+    if (a.tipo !== 'Agencia' && b.tipo === 'Agencia') return 1;
+    return 0;
+  });
+}
+
+export function getHostAssignedExperiences(
+  hostId: string,
+  experiences: Experience[],
+): Experience[] {
+  return experiences.filter(
+    (exp) => Array.isArray(exp.anfitrionesIds) && exp.anfitrionesIds.includes(hostId),
+  );
+}
+
+export function canSafelyDeleteHost(
+  hostId: string,
+  experiences: Experience[],
+): {
+  hasActiveAssignments: boolean;
+  assignedExperiences: Experience[];
+  activeExperiences: Experience[];
+} {
+  const assignedExperiences = getHostAssignedExperiences(hostId, experiences);
+  const activeExperiences = assignedExperiences.filter(
+    (exp) => exp.cuposDisponibles > 0,
+  );
+  return {
+    hasActiveAssignments: assignedExperiences.length > 0,
+    assignedExperiences,
+    activeExperiences,
+  };
+}
+
+export function filterHosts(
+  hosts: Host[],
+  query: string,
+  tipoFilter: string,
+  insigniaFilter: string,
+): Host[] {
+  const normalizedQuery = query.trim().toLowerCase();
+  return hosts.filter((host) => {
+    if (tipoFilter && tipoFilter !== 'Todos' && host.tipo !== tipoFilter) {
+      return false;
+    }
+    if (
+      insigniaFilter &&
+      insigniaFilter !== 'Todas' &&
+      host.insignia !== insigniaFilter
+    ) {
+      return false;
+    }
+    if (!normalizedQuery) return true;
+    return (
+      host.nombre.toLowerCase().includes(normalizedQuery) ||
+      host.especialidad.toLowerCase().includes(normalizedQuery) ||
+      host.biografia.toLowerCase().includes(normalizedQuery)
+    );
+  });
+}
+
+export function filterExperiences(
+  experiences: Experience[],
+  query: string,
+  elementoFilter: string,
+  destinoFilter: string,
+  hostIdFilter: string,
+): Experience[] {
+  const normalizedQuery = query.trim().toLowerCase();
+  return experiences.filter((exp) => {
+    if (elementoFilter && elementoFilter !== 'Todos' && exp.elemento !== elementoFilter) {
+      return false;
+    }
+    if (destinoFilter && destinoFilter !== 'Todos' && exp.destino !== destinoFilter) {
+      return false;
+    }
+    if (
+      hostIdFilter &&
+      hostIdFilter !== 'Todos' &&
+      !(exp.anfitrionesIds || []).includes(hostIdFilter)
+    ) {
+      return false;
+    }
+    if (!normalizedQuery) return true;
+    return (
+      exp.titulo.toLowerCase().includes(normalizedQuery) ||
+      exp.destino.toLowerCase().includes(normalizedQuery) ||
+      exp.elemento.toLowerCase().includes(normalizedQuery) ||
+      exp.descripcion.toLowerCase().includes(normalizedQuery)
+    );
+  });
+}
+
+export function getUniqueDestinations(experiences: Experience[]): string[] {
+  const set = new Set<string>();
+  for (const exp of experiences) {
+    if (exp.destino?.trim()) set.add(exp.destino.trim());
+  }
+  return Array.from(set).sort((a, b) => a.localeCompare(b, 'es'));
+}
+
+export function validateHostInput(input: Partial<Host>): Record<string, string> {
+  const errors: Record<string, string> = {};
+  if (!input.nombre || input.nombre.trim().length < 2) {
+    errors.nombre = 'Ingresá un nombre de al menos 2 caracteres.';
+  }
+  if (!input.especialidad || input.especialidad.trim().length < 3) {
+    errors.especialidad = 'Definí la especialidad principal del anfitrión.';
+  }
+  if (!input.biografia || input.biografia.trim().length < 10) {
+    errors.biografia = 'Agregá una biografía breve (mínimo 10 caracteres).';
+  }
+  if (!input.fotoUrl || !input.fotoUrl.trim()) {
+    errors.fotoUrl = 'Seleccioná una imagen o ingresá una URL válida.';
+  }
+  const rating = Number(input.rating);
+  if (Number.isNaN(rating) || rating < 1 || rating > 5) {
+    errors.rating = 'El rating debe estar entre 1.0 y 5.0.';
+  }
+  const explorers = Number(input.exploradoresAtendidos);
+  if (Number.isNaN(explorers) || explorers < 0) {
+    errors.exploradoresAtendidos = 'Los exploradores atendidos no pueden ser negativos.';
+  }
+  return errors;
+}
+
+export function validateExperienceInput(
+  input: Partial<Experience>,
+): Record<string, string> {
+  const errors: Record<string, string> = {};
+  if (!input.titulo || input.titulo.trim().length < 4) {
+    errors.titulo = 'El título debe tener al menos 4 caracteres.';
+  }
+  if (!input.destino || input.destino.trim().length < 2) {
+    errors.destino = 'Indicá el departamento o destino en Guatemala.';
+  }
+  if (!input.fechaSalida || !input.fechaSalida.trim()) {
+    errors.fechaSalida = 'Seleccioná la fecha de salida.';
+  }
+  if (!input.duracion || !input.duracion.trim()) {
+    errors.duracion = 'Indicá la duración de la ruta.';
+  }
+  const precio = Number(input.precioGTQ);
+  if (Number.isNaN(precio) || precio <= 0) {
+    errors.precioGTQ = 'Ingresá un precio válido en Quetzales (mayor a Q 0).';
+  }
+  const totales = Number(input.cuposTotales);
+  const disponibles = Number(input.cuposDisponibles);
+  if (Number.isNaN(totales) || totales < 1) {
+    errors.cuposTotales = 'Debe haber al menos 1 cupo total.';
+  }
+  if (Number.isNaN(disponibles) || disponibles < 0 || disponibles > totales) {
+    errors.cuposDisponibles = 'Los cupos disponibles deben estar entre 0 y el total.';
+  }
+  if (!input.imagenPrincipal || !input.imagenPrincipal.trim()) {
+    errors.imagenPrincipal = 'Seleccioná una imagen principal para la ruta.';
+  }
+  if (!input.descripcion || input.descripcion.trim().length < 15) {
+    errors.descripcion = 'Escribí una descripción de al menos 15 caracteres.';
+  }
+  if (!Array.isArray(input.anfitrionesIds) || input.anfitrionesIds.length === 0) {
+    errors.anfitrionesIds = 'Asigná al menos un anfitrión o guía verificado a esta salida.';
+  }
+  return errors;
+}
+
+export function buildDuplicateExperience(
+  source: Experience,
+  newId: string,
+): Experience {
+  return {
+    ...source,
+    id: newId,
+    titulo: `${source.titulo} (Nueva salida)`,
+    cuposDisponibles: source.cuposTotales,
+    incluye: [...source.incluye],
+    anfitrionesIds: [...source.anfitrionesIds],
+  };
+}
+
+export function parseBackupJson(
+  rawText: string,
+):
+  | { ok: true; data: { hosts: Host[]; experiences: Experience[] } }
+  | { ok: false; error: string } {
+  try {
+    const parsed = JSON.parse(rawText);
+    if (!parsed || typeof parsed !== 'object') {
+      return { ok: false, error: 'El archivo JSON no contiene un objeto válido.' };
+    }
+    if (!Array.isArray(parsed.hosts) || !Array.isArray(parsed.experiences)) {
+      return {
+        ok: false,
+        error: 'El respaldo debe incluir los arreglos "hosts" y "experiences".',
+      };
+    }
+    const validHosts = parsed.hosts.every(
+      (h: unknown) =>
+        typeof h === 'object' &&
+        h !== null &&
+        typeof (h as Host).id === 'string' &&
+        typeof (h as Host).nombre === 'string',
+    );
+    const validExperiences = parsed.experiences.every(
+      (e: unknown) =>
+        typeof e === 'object' &&
+        e !== null &&
+        typeof (e as Experience).id === 'string' &&
+        typeof (e as Experience).titulo === 'string' &&
+        Array.isArray((e as Experience).anfitrionesIds),
+    );
+    if (!validHosts || !validExperiences) {
+      return {
+        ok: false,
+        error: 'Algunos registros no cumplen con el esquema esperado de INVITÁ.',
+      };
+    }
+    return {
+      ok: true,
+      data: {
+        hosts: parsed.hosts as Host[],
+        experiences: parsed.experiences as Experience[],
+      },
+    };
+  } catch {
+    return { ok: false, error: 'No se pudo leer el JSON. Verificá la sintaxis.' };
+  }
+}
