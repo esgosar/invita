@@ -42,6 +42,12 @@ const EMPTY_FORM = (): Omit<Experience, 'id'> => ({
   idealParaGrupo: true,
 });
 
+const ensureLockedHost = (ids: string[], lockedHostId?: string): string[] => {
+  const unique = Array.from(new Set(ids));
+  if (!lockedHostId) return unique;
+  return unique.includes(lockedHostId) ? unique : [lockedHostId, ...unique];
+};
+
 export const ExperienceFormModal: React.FC<ExperienceFormModalProps> = ({
   isOpen,
   initialExperience,
@@ -62,13 +68,13 @@ export const ExperienceFormModal: React.FC<ExperienceFormModalProps> = ({
   useEffect(() => {
     if (!isOpen) return;
     if (initialExperience) {
-      const nextHosts = lockedHostId
-        ? Array.from(new Set([lockedHostId, ...initialExperience.anfitrionesIds]))
-        : [...initialExperience.anfitrionesIds];
       setForm({
         ...initialExperience,
         incluye: [...initialExperience.incluye],
-        anfitrionesIds: nextHosts,
+        anfitrionesIds: ensureLockedHost(
+          initialExperience.anfitrionesIds,
+          lockedHostId,
+        ),
       });
     } else {
       const fresh = EMPTY_FORM();
@@ -127,12 +133,10 @@ export const ExperienceFormModal: React.FC<ExperienceFormModalProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const payload = lockedHostId
-      ? {
-          ...form,
-          anfitrionesIds: Array.from(new Set([lockedHostId, ...form.anfitrionesIds])),
-        }
-      : form;
+    const payload = {
+      ...form,
+      anfitrionesIds: ensureLockedHost(form.anfitrionesIds, lockedHostId),
+    };
     const validation = validateExperienceInput(payload);
     if (Object.keys(validation).length > 0) {
       setErrors(validation);
@@ -561,30 +565,20 @@ export const ExperienceFormModal: React.FC<ExperienceFormModalProps> = ({
                 )}
               </div>
 
-              {/* Multi-Select Host N:M (locked for scoped host accounts) */}
-              {lockedHostId ? (
-                <div className="rounded-xl border border-[#E5E3DC] bg-[#F6F5F1] px-4 py-3">
-                  <span className="block text-xs font-bold text-[#0F291E]">
-                    Anfitrión propietario
-                  </span>
-                  <p className="text-sm font-semibold text-[#111815] mt-0.5">
-                    {hosts.find((h) => h.id === lockedHostId)?.nombre || lockedHostId}
-                  </p>
-                  <p className="text-xs text-[#64748B] mt-0.5">
-                    Esta experiencia queda vinculada únicamente a tu cuenta.
-                  </p>
-                </div>
-              ) : (
-                <MultiHostSelector
-                  hosts={hosts}
-                  selectedIds={form.anfitrionesIds}
-                  onChange={(nextIds) => {
-                    setForm({ ...form, anfitrionesIds: nextIds });
-                    setErrors({ ...errors, anfitrionesIds: '' });
-                  }}
-                  error={errors.anfitrionesIds}
-                />
-              )}
+              {/* Multi-Select Host N:M (collaborators allowed even for scoped host accounts) */}
+              <MultiHostSelector
+                hosts={hosts}
+                selectedIds={form.anfitrionesIds}
+                lockedHostId={lockedHostId}
+                onChange={(nextIds) => {
+                  setForm({
+                    ...form,
+                    anfitrionesIds: ensureLockedHost(nextIds, lockedHostId),
+                  });
+                  setErrors({ ...errors, anfitrionesIds: '' });
+                }}
+                error={errors.anfitrionesIds}
+              />
 
               {/* Visibility Toggles */}
               <div className="pt-2 flex flex-wrap gap-6">

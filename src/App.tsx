@@ -255,11 +255,14 @@ export function App() {
           return;
         }
       }
+      const incomingHosts = Array.from(
+        new Set(Array.isArray(payload.anfitrionesIds) ? payload.anfitrionesIds : []),
+      );
       safePayload = {
         ...payload,
-        anfitrionesIds: Array.from(
-          new Set([session.hostId, ...(payload.anfitrionesIds || [])]),
-        ),
+        anfitrionesIds: incomingHosts.includes(session.hostId)
+          ? incomingHosts
+          : [session.hostId, ...incomingHosts],
       };
     }
 
