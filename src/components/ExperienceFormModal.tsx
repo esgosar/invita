@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { Plus, Trash2, X } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Plus, Trash2, Upload, X } from 'lucide-react';
 import type {
   DifficultyType,
   ElementType,
@@ -11,6 +11,7 @@ import {
   INVITA_IMAGE_PRESETS,
   validateExperienceInput,
 } from '../utils/cmsLogic';
+import { readAndResizeImageFile } from '../utils/imageUpload';
 import { ExperienceCard } from './ExperienceCard';
 import { MultiHostSelector } from './MultiHostSelector';
 
@@ -53,6 +54,8 @@ export const ExperienceFormModal: React.FC<ExperienceFormModalProps> = ({
   const [newIncludeItem, setNewIncludeItem] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const expFileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -74,6 +77,30 @@ export const ExperienceFormModal: React.FC<ExperienceFormModalProps> = ({
   const experiencePresets = INVITA_IMAGE_PRESETS.filter(
     (p) => p.category === 'experience',
   );
+
+  const handleExpPhotoChange = async (
+    e: React.ChangeEvent<HTMLInputElement>,
+  ) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingPhoto(true);
+    try {
+      const dataUrl = await readAndResizeImageFile(file, 960);
+      setForm((prev) => ({ ...prev, imagenPrincipal: dataUrl }));
+      setErrors((prev) => ({ ...prev, imagenPrincipal: '' }));
+    } catch (err) {
+      setErrors((prev) => ({
+        ...prev,
+        imagenPrincipal:
+          err instanceof Error
+            ? err.message
+            : 'No se pudo procesar la imagen.',
+      }));
+    } finally {
+      setUploadingPhoto(false);
+      e.target.value = '';
+    }
+  };
 
   const handleAddInclude = () => {
     const trimmed = newIncludeItem.trim();
@@ -383,18 +410,38 @@ export const ExperienceFormModal: React.FC<ExperienceFormModalProps> = ({
                     htmlFor="exp-imagen"
                     className="block text-xs font-bold text-[#0F291E] mb-1"
                   >
-                    Imagen principal (URL o galería INVITÁ)
+                    Imagen principal (URL, subida o galería)
                   </label>
-                  <input
-                    id="exp-imagen"
-                    type="text"
-                    value={form.imagenPrincipal}
-                    onChange={(e) => {
-                      setForm({ ...form, imagenPrincipal: e.target.value });
-                      setErrors({ ...errors, imagenPrincipal: '' });
-                    }}
-                    className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1] text-sm focus:outline-none focus:border-[#0F291E]"
-                  />
+                  <div className="flex gap-2">
+                    <input
+                      id="exp-imagen"
+                      type="text"
+                      value={form.imagenPrincipal}
+                      onChange={(e) => {
+                        setForm({ ...form, imagenPrincipal: e.target.value });
+                        setErrors({ ...errors, imagenPrincipal: '' });
+                      }}
+                      className="flex-1 min-w-0 h-10 px-3 rounded-lg border border-[#CBD5E1] text-sm focus:outline-none focus:border-[#0F291E]"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => expFileInputRef.current?.click()}
+                      disabled={uploadingPhoto}
+                      title="Subir imagen desde tu dispositivo"
+                      className="inline-flex items-center gap-1 px-2.5 h-10 rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] hover:bg-[#F1F5F9] text-xs font-semibold text-[#0F291E] shrink-0"
+                    >
+                      <Upload className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>{uploadingPhoto ? '...' : 'Subir'}</span>
+                    </button>
+                    <input
+                      ref={expFileInputRef}
+                      type="file"
+                      accept="image/*"
+                      onChange={handleExpPhotoChange}
+                      aria-label="Seleccionar archivo de imagen para experiencia"
+                      className="hidden"
+                    />
+                  </div>
                   {errors.imagenPrincipal && (
                     <p className="mt-1 text-xs text-[#DC2626]">
                       {errors.imagenPrincipal}

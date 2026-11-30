@@ -10,6 +10,7 @@ import { DeleteHostModal } from './DeleteHostModal';
 import { HostDetailDrawer } from './HostDetailDrawer';
 import { HostFormModal } from './HostFormModal';
 import { ResilientImage } from './ResilientImage';
+import { SocialLinksRow } from './SocialLinksRow';
 
 interface HostsCmsModuleProps {
   hosts: Host[];
@@ -201,6 +202,7 @@ export const HostsCmsModule: React.FC<HostsCmsModuleProps> = ({
                             <p className="text-xs text-[#64748B] truncate">
                               {host.especialidad}
                             </p>
+                            <SocialLinksRow host={host} className="mt-1.5" />
                           </div>
                         </div>
                       </td>

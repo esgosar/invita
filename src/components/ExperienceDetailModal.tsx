@@ -9,6 +9,7 @@ import {
   resolveExperienceHosts,
 } from '../utils/cmsLogic';
 import { ResilientImage } from './ResilientImage';
+import { SocialLinksRow } from './SocialLinksRow';
 
 interface ExperienceDetailModalProps {
   experience: Experience | null;
@@ -176,6 +177,7 @@ export const ExperienceDetailModal: React.FC<ExperienceDetailModalProps> = ({
                         <span aria-hidden="true">·</span>
                         <span>{formatExplorers(host.exploradoresAtendidos)} exploradores</span>
                       </p>
+                      <SocialLinksRow host={host} className="mt-1.5" />
                     </div>
                   </div>
                 ))}

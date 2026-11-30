@@ -8,6 +8,7 @@ import {
   getHostAssignedExperiences,
 } from '../utils/cmsLogic';
 import { ResilientImage } from './ResilientImage';
+import { SocialLinksRow } from './SocialLinksRow';
 
 interface HostDetailDrawerProps {
   host: Host | null;
@@ -107,6 +108,19 @@ export const HostDetailDrawer: React.FC<HostDetailDrawerProps> = ({
               {host.biografia}
             </p>
           </div>
+
+          {(host.instagramUrl ||
+            host.facebookUrl ||
+            host.tiktokUrl ||
+            host.whatsappNumber ||
+            host.websiteUrl) && (
+            <div className="pt-3 border-t border-[#E5E3DC]">
+              <h4 className="text-xs font-bold text-[#0F291E] mb-2">
+                Redes sociales y contacto
+              </h4>
+              <SocialLinksRow host={host} showLabels />
+            </div>
+          )}
 
           <div className="pt-4 border-t border-[#E5E3DC]">
             <h4 className="text-sm font-bold text-[#0F291E] mb-3">

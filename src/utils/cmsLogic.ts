@@ -1,4 +1,11 @@
-import type { ElementType, Experience, Host, ImagePreset } from '../types/cms';
+import type {
+  ElementType,
+  Experience,
+  Host,
+  ImagePreset,
+  SocialLinkItem,
+  SocialPlatform,
+} from '../types/cms';
 
 export interface ElementMeta {
   id: ElementType;
@@ -97,6 +104,63 @@ export function formatDateShort(dateStr: string): string {
     month: 'short',
     year: 'numeric',
   });
+}
+
+export function normalizeSocialUrl(
+  raw: string | undefined,
+  platform: Exclude<SocialPlatform, 'whatsapp'>,
+): string {
+  const value = (raw ?? '').trim();
+  if (!value) return '';
+
+  if (/^https?:\/\//i.test(value)) {
+    return value;
+  }
+
+  if (value.startsWith('@')) {
+    const handle = value.slice(1).trim();
+    if (!handle) return '';
+    if (platform === 'instagram') return `https://instagram.com/${handle}`;
+    if (platform === 'tiktok') return `https://tiktok.com/@${handle}`;
+    if (platform === 'facebook') return `https://facebook.com/${handle}`;
+    return `https://${handle}`;
+  }
+
+  if (value.includes('.')) {
+    return `https://${value.replace(/^\/+/, '')}`;
+  }
+
+  if (platform === 'instagram') return `https://instagram.com/${value}`;
+  if (platform === 'tiktok') return `https://tiktok.com/@${value}`;
+  if (platform === 'facebook') return `https://facebook.com/${value}`;
+  return `https://${value}`;
+}
+
+export function buildWhatsAppUrl(rawNumber: string | undefined): string {
+  const digits = (rawNumber ?? '').replace(/\D/g, '');
+  if (digits.length < 8) return '';
+  return `https://wa.me/${digits}`;
+}
+
+export function getHostSocialLinks(host: Host): SocialLinkItem[] {
+  const links: SocialLinkItem[] = [];
+
+  const ig = normalizeSocialUrl(host.instagramUrl, 'instagram');
+  if (ig) links.push({ platform: 'instagram', label: 'Instagram', href: ig });
+
+  const fb = normalizeSocialUrl(host.facebookUrl, 'facebook');
+  if (fb) links.push({ platform: 'facebook', label: 'Facebook', href: fb });
+
+  const tt = normalizeSocialUrl(host.tiktokUrl, 'tiktok');
+  if (tt) links.push({ platform: 'tiktok', label: 'TikTok', href: tt });
+
+  const wa = buildWhatsAppUrl(host.whatsappNumber);
+  if (wa) links.push({ platform: 'whatsapp', label: 'WhatsApp', href: wa });
+
+  const web = normalizeSocialUrl(host.websiteUrl, 'website');
+  if (web) links.push({ platform: 'website', label: 'Sitio web', href: web });
+
+  return links;
 }
 
 /**

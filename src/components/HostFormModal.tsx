@@ -1,7 +1,8 @@
-import React, { useEffect, useState } from 'react';
-import { X } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Camera, Upload, X } from 'lucide-react';
 import type { Host, HostInsignia, HostStatus, HostType } from '../types/cms';
 import { INVITA_IMAGE_PRESETS, validateHostInput } from '../utils/cmsLogic';
+import { readAndResizeImageFile } from '../utils/imageUpload';
 import { ResilientImage } from './ResilientImage';
 
 interface HostFormModalProps {
@@ -21,6 +22,11 @@ const EMPTY_HOST = (): Omit<Host, 'id'> => ({
   rating: 4.9,
   exploradoresAtendidos: 120,
   estado: 'Activo',
+  instagramUrl: '',
+  facebookUrl: '',
+  tiktokUrl: '',
+  whatsappNumber: '',
+  websiteUrl: '',
 });
 
 export const HostFormModal: React.FC<HostFormModalProps> = ({
@@ -34,16 +40,53 @@ export const HostFormModal: React.FC<HostFormModalProps> = ({
   );
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const [uploadNotice, setUploadNotice] = useState('');
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     if (!isOpen) return;
-    setForm(initialHost ? { ...initialHost } : EMPTY_HOST());
+    setForm(
+      initialHost
+        ? {
+            ...EMPTY_HOST(),
+            ...initialHost,
+          }
+        : EMPTY_HOST(),
+    );
     setErrors({});
+    setUploadNotice('');
   }, [isOpen, initialHost]);
 
   if (!isOpen) return null;
 
   const hostPresets = INVITA_IMAGE_PRESETS.filter((p) => p.category === 'host');
+
+  const handlePhotoFileChange = async (
+    e: React.ChangeEvent<HTMLInputElement>,
+  ) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingPhoto(true);
+    setUploadNotice('');
+    try {
+      const dataUrl = await readAndResizeImageFile(file, 520);
+      setForm((prev) => ({ ...prev, fotoUrl: dataUrl }));
+      setErrors((prev) => ({ ...prev, fotoUrl: '' }));
+      setUploadNotice(`Foto cargada: ${file.name}`);
+    } catch (err) {
+      setErrors((prev) => ({
+        ...prev,
+        fotoUrl:
+          err instanceof Error
+            ? err.message
+            : 'No se pudo procesar la imagen.',
+      }));
+    } finally {
+      setUploadingPhoto(false);
+      e.target.value = '';
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -89,37 +132,144 @@ export const HostFormModal: React.FC<HostFormModalProps> = ({
         </div>
 
         <form onSubmit={handleSubmit} className="overflow-y-auto p-6 space-y-4">
-          <div className="flex items-center gap-4">
-            <div className="w-16 h-16 rounded-2xl overflow-hidden bg-[#141917] shrink-0 border border-[#E5E3DC]">
-              <ResilientImage
-                src={form.fotoUrl}
-                alt={form.nombre || 'Vista previa'}
-                variant="avatar"
-                isLogo={form.tipo === 'Agencia'}
-                className="w-full h-full"
-              />
+          {/* Foto + Nombre */}
+          <div className="flex flex-col sm:flex-row sm:items-center gap-4 p-3.5 rounded-xl bg-[#F6F5F1]/80 border border-[#E5E3DC]">
+            <div className="flex items-center gap-3">
+              <div className="relative w-20 h-20 rounded-2xl overflow-hidden bg-[#141917] shrink-0 border border-[#CBD5E1]">
+                <ResilientImage
+                  src={form.fotoUrl}
+                  alt={form.nombre || 'Vista previa'}
+                  variant="avatar"
+                  isLogo={form.tipo === 'Agencia'}
+                  className="w-full h-full"
+                />
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  aria-label="Subir foto del anfitrión"
+                  title="Subir foto desde tu dispositivo"
+                  className="absolute inset-0 bg-black/45 opacity-0 hover:opacity-100 focus:opacity-100 transition-opacity flex items-center justify-center text-white"
+                >
+                  <Camera className="w-5 h-5" aria-hidden="true" />
+                </button>
+              </div>
+              <div className="sm:hidden">
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  disabled={uploadingPhoto}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-[#CBD5E1] text-xs font-bold text-[#0F291E] hover:bg-[#F8FAFC]"
+                >
+                  <Upload className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>{uploadingPhoto ? 'Cargando...' : 'Subir foto'}</span>
+                </button>
+              </div>
             </div>
-            <div className="flex-1">
-              <label
-                htmlFor="host-nombre"
-                className="block text-xs font-bold text-[#0F291E] mb-1"
-              >
-                Nombre del guía o agencia
-              </label>
+
+            <div className="flex-1 space-y-2">
+              <div>
+                <label
+                  htmlFor="host-nombre"
+                  className="block text-xs font-bold text-[#0F291E] mb-1"
+                >
+                  Nombre del guía o agencia
+                </label>
+                <input
+                  id="host-nombre"
+                  type="text"
+                  value={form.nombre}
+                  onChange={(e) => {
+                    setForm({ ...form, nombre: e.target.value });
+                    setErrors({ ...errors, nombre: '' });
+                  }}
+                  placeholder="Ej. A La Torre GT o Sofía"
+                  className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1] bg-white text-sm focus:outline-none focus:border-[#0F291E]"
+                />
+                {errors.nombre && (
+                  <p className="mt-1 text-xs text-[#DC2626]">{errors.nombre}</p>
+                )}
+              </div>
+
+              <div className="hidden sm:flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  disabled={uploadingPhoto}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-[#CBD5E1] text-xs font-bold text-[#0F291E] hover:bg-[#F8FAFC] transition-colors"
+                >
+                  <Upload className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>{uploadingPhoto ? 'Procesando foto...' : 'Subir foto o logo'}</span>
+                </button>
+                {uploadNotice && (
+                  <span className="text-[11px] font-medium text-[#0F766E] truncate">
+                    {uploadNotice}
+                  </span>
+                )}
+              </div>
+            </div>
+
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/*"
+              onChange={handlePhotoFileChange}
+              aria-label="Seleccionar archivo de imagen para anfitrión"
+              className="hidden"
+            />
+          </div>
+
+          {/* Foto URL + Presets */}
+          <div>
+            <label
+              htmlFor="host-foto"
+              className="block text-xs font-bold text-[#0F291E] mb-1"
+            >
+              Foto o avatar (URL directa, subida desde tu compu o galería INVITÁ)
+            </label>
+            <div className="flex gap-2">
               <input
-                id="host-nombre"
+                id="host-foto"
                 type="text"
-                value={form.nombre}
+                value={form.fotoUrl}
                 onChange={(e) => {
-                  setForm({ ...form, nombre: e.target.value });
-                  setErrors({ ...errors, nombre: '' });
+                  setForm({ ...form, fotoUrl: e.target.value });
+                  setErrors({ ...errors, fotoUrl: '' });
+                  setUploadNotice('');
                 }}
-                placeholder="Ej. A La Torre GT o Sofía"
-                className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1] text-sm focus:outline-none focus:border-[#0F291E]"
+                placeholder="https://... o /img/jef1.webp"
+                className="flex-1 h-10 px-3 rounded-lg border border-[#CBD5E1] text-sm focus:outline-none focus:border-[#0F291E]"
               />
-              {errors.nombre && (
-                <p className="mt-1 text-xs text-[#DC2626]">{errors.nombre}</p>
-              )}
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={uploadingPhoto}
+                className="px-3 h-10 rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] hover:bg-[#F1F5F9] text-xs font-semibold text-[#0F291E] whitespace-nowrap shrink-0"
+              >
+                Elegir archivo
+              </button>
+            </div>
+            {errors.fotoUrl && (
+              <p className="mt-1 text-xs text-[#DC2626]">{errors.fotoUrl}</p>
+            )}
+            <div className="flex flex-wrap gap-1.5 mt-2">
+              {hostPresets.map((preset) => (
+                <button
+                  key={preset.url}
+                  type="button"
+                  onClick={() => {
+                    setForm({ ...form, fotoUrl: preset.url });
+                    setErrors({ ...errors, fotoUrl: '' });
+                    setUploadNotice('');
+                  }}
+                  className={`px-2.5 py-1 rounded-md text-[11px] font-semibold border transition-colors ${
+                    form.fotoUrl === preset.url
+                      ? 'bg-[#0F291E] text-white border-[#0F291E]'
+                      : 'bg-[#F6F5F1] text-[#334155] border-[#E5E3DC]'
+                  }`}
+                >
+                  {preset.label}
+                </button>
+              ))}
             </div>
           </div>
 
@@ -271,44 +421,6 @@ export const HostFormModal: React.FC<HostFormModalProps> = ({
 
           <div>
             <label
-              htmlFor="host-foto"
-              className="block text-xs font-bold text-[#0F291E] mb-1"
-            >
-              URL de foto o avatar
-            </label>
-            <input
-              id="host-foto"
-              type="text"
-              value={form.fotoUrl}
-              onChange={(e) => {
-                setForm({ ...form, fotoUrl: e.target.value });
-                setErrors({ ...errors, fotoUrl: '' });
-              }}
-              className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1] text-sm focus:outline-none focus:border-[#0F291E]"
-            />
-            {errors.fotoUrl && (
-              <p className="mt-1 text-xs text-[#DC2626]">{errors.fotoUrl}</p>
-            )}
-            <div className="flex flex-wrap gap-1.5 mt-2">
-              {hostPresets.map((preset) => (
-                <button
-                  key={preset.url}
-                  type="button"
-                  onClick={() => setForm({ ...form, fotoUrl: preset.url })}
-                  className={`px-2.5 py-1 rounded-md text-[11px] font-semibold border transition-colors ${
-                    form.fotoUrl === preset.url
-                      ? 'bg-[#0F291E] text-white border-[#0F291E]'
-                      : 'bg-[#F6F5F1] text-[#334155] border-[#E5E3DC]'
-                  }`}
-                >
-                  {preset.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div>
-            <label
               htmlFor="host-bio"
               className="block text-xs font-bold text-[#0F291E] mb-1"
             >
@@ -330,6 +442,116 @@ export const HostFormModal: React.FC<HostFormModalProps> = ({
             )}
           </div>
 
+          {/* Redes sociales */}
+          <div className="pt-3 border-t border-[#E5E3DC] space-y-3">
+            <div>
+              <h3 className="text-xs font-bold text-[#0F291E]">
+                Redes sociales y contacto público
+              </h3>
+              <p className="text-[11px] text-[#64748B]">
+                Estos enlaces se mostrarán en el sitio público y en el detalle de
+                las experiencias de este anfitrión.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label
+                  htmlFor="host-instagram"
+                  className="block text-xs font-bold text-[#0F291E] mb-1"
+                >
+                  Instagram (URL o @usuario)
+                </label>
+                <input
+                  id="host-instagram"
+                  type="text"
+                  value={form.instagramUrl || ''}
+                  onChange={(e) =>
+                    setForm({ ...form, instagramUrl: e.target.value })
+                  }
+                  placeholder="https://instagram.com/usuario"
+                  className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1] text-sm focus:outline-none focus:border-[#0F291E]"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="host-facebook"
+                  className="block text-xs font-bold text-[#0F291E] mb-1"
+                >
+                  Facebook (URL o usuario)
+                </label>
+                <input
+                  id="host-facebook"
+                  type="text"
+                  value={form.facebookUrl || ''}
+                  onChange={(e) =>
+                    setForm({ ...form, facebookUrl: e.target.value })
+                  }
+                  placeholder="https://facebook.com/pagina"
+                  className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1] text-sm focus:outline-none focus:border-[#0F291E]"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="host-tiktok"
+                  className="block text-xs font-bold text-[#0F291E] mb-1"
+                >
+                  TikTok (URL o @usuario)
+                </label>
+                <input
+                  id="host-tiktok"
+                  type="text"
+                  value={form.tiktokUrl || ''}
+                  onChange={(e) =>
+                    setForm({ ...form, tiktokUrl: e.target.value })
+                  }
+                  placeholder="https://tiktok.com/@usuario"
+                  className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1] text-sm focus:outline-none focus:border-[#0F291E]"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="host-whatsapp"
+                  className="block text-xs font-bold text-[#0F291E] mb-1"
+                >
+                  WhatsApp (ej. +502 5555 1234)
+                </label>
+                <input
+                  id="host-whatsapp"
+                  type="text"
+                  value={form.whatsappNumber || ''}
+                  onChange={(e) =>
+                    setForm({ ...form, whatsappNumber: e.target.value })
+                  }
+                  placeholder="+502 5555 1234"
+                  className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1] text-sm focus:outline-none focus:border-[#0F291E]"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label
+                htmlFor="host-website"
+                className="block text-xs font-bold text-[#0F291E] mb-1"
+              >
+                Sitio web
+              </label>
+              <input
+                id="host-website"
+                type="text"
+                value={form.websiteUrl || ''}
+                onChange={(e) =>
+                  setForm({ ...form, websiteUrl: e.target.value })
+                }
+                placeholder="https://misitio.com"
+                className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1] text-sm focus:outline-none focus:border-[#0F291E]"
+              />
+            </div>
+          </div>
+
           <div className="flex justify-end gap-3 pt-3 border-t border-[#E5E3DC]">
             <button
               type="button"
@@ -340,7 +562,7 @@ export const HostFormModal: React.FC<HostFormModalProps> = ({
             </button>
             <button
               type="submit"
-              disabled={saving}
+              disabled={saving || uploadingPhoto}
               className="px-5 py-2 rounded-lg bg-[#EA580C] hover:bg-[#C2410C] text-white text-sm font-bold transition-colors disabled:opacity-60"
             >
               {saving

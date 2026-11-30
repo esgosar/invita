@@ -2,6 +2,19 @@ export type HostType = 'Guía Individual' | 'Agencia';
 export type HostInsignia = 'Pionero' | 'Élite' | 'Verificado';
 export type HostStatus = 'Activo' | 'Pendiente de verificación' | 'Inactivo';
 
+export type SocialPlatform =
+  | 'instagram'
+  | 'facebook'
+  | 'tiktok'
+  | 'whatsapp'
+  | 'website';
+
+export interface SocialLinkItem {
+  platform: SocialPlatform;
+  label: string;
+  href: string;
+}
+
 export interface Host {
   id: string;
   tipo: HostType;
@@ -13,6 +26,11 @@ export interface Host {
   rating: number;
   exploradoresAtendidos: number;
   estado: HostStatus;
+  instagramUrl?: string;
+  facebookUrl?: string;
+  tiktokUrl?: string;
+  whatsappNumber?: string;
+  websiteUrl?: string;
 }
 
 export type ElementType = 'Fuego' | 'Agua' | 'Tierra' | 'Aire' | 'Espíritu';
@@ -22,6 +40,7 @@ export interface Experience {
   id: string;
   titulo: string;
   destino: string;
+  lugar?: string;
   elemento: ElementType;
   precioGTQ: number;
   fechaSalida: string;
@@ -35,6 +54,8 @@ export interface Experience {
   anfitrionesIds: string[];
   destacada: boolean;
   idealParaGrupo: boolean;
+  rating?: number;
+  resenas?: number;
 }
 
 export type WorkspaceView = 'public' | 'experiences' | 'hosts';

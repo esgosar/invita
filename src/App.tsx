@@ -3,12 +3,10 @@ import { dataService } from './services/dataService.js';
 import type { Experience, Host } from './types/cms';
 import {
   buildCmsPath,
-  getCmsSecretPath,
   parseAppRoute,
   type AppRoute,
   type CmsTab,
 } from './utils/routing';
-import { PublicNavbar } from './components/PublicNavbar';
 import { TopNavbar } from './components/TopNavbar';
 import { PublicPlatformView } from './components/PublicPlatformView';
 import { ExperiencesCmsModule } from './components/ExperiencesCmsModule';
@@ -27,8 +25,11 @@ export function App() {
   const [loading, setLoading] = useState(true);
   const [toastMessage, setToastMessage] = useState<string>('');
 
-  // Admin secret prompt modal for easy access
+  // Admin passcode prompt modal & in-memory Bearer token
+  const [adminToken, setAdminToken] = useState<string | null>(null);
   const [adminModalOpen, setAdminModalOpen] = useState(false);
+  const [needsAdminSetup, setNeedsAdminSetup] = useState(false);
+  const [adminSubmitting, setAdminSubmitting] = useState(false);
   const [secretInput, setSecretInput] = useState('');
   const [secretError, setSecretError] = useState('');
 
@@ -93,17 +94,51 @@ export function App() {
     };
   }, []);
 
-  // Keyboard shortcut Ctrl + Shift + A to open admin prompt
+  const openAdminAccessModal = async () => {
+    if (adminToken) {
+      navigate(buildCmsPath('experiences'));
+      return;
+    }
+    setSecretInput('');
+    setSecretError('');
+    try {
+      const res = await fetch('/api/admin/status', { cache: 'no-store' });
+      if (res.ok) {
+        const data = await res.json();
+        setNeedsAdminSetup(Boolean(data.needsSetup));
+      }
+    } catch {
+      // Keep default login mode on transient error
+    }
+    setAdminModalOpen(true);
+  };
+
+  // Keyboard shortcut Ctrl + Shift + A to open private CMS modal
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.ctrlKey && e.shiftKey && e.key.toUpperCase() === 'A') {
         e.preventDefault();
-        setAdminModalOpen(true);
+        openAdminAccessModal();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, []);
+  }, [adminToken]);
+
+  // Require passcode if user navigates directly to CMS hash without an active session
+  useEffect(() => {
+    if (route.mode === 'cms' && !adminToken && !adminModalOpen) {
+      openAdminAccessModal();
+    }
+  }, [route.mode, adminToken]);
+
+  // Toggle body styling between restored public storefront and private CMS
+  useEffect(() => {
+    document.body.classList.toggle('invita-public-body', route.mode !== 'cms');
+    return () => {
+      document.body.classList.remove('invita-public-body');
+    };
+  }, [route.mode]);
 
   // Update page metadata so private CMS routes stay noindex and title matches context
   useEffect(() => {
@@ -213,25 +248,54 @@ export function App() {
     navigate(buildCmsPath(tab));
   };
 
-  const handleAdminSubmit = (e: React.FormEvent) => {
+  const handleAdminSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const expected = getCmsSecretPath();
-    const cleanInput = secretInput.trim().replace(/^\/+|\/+$/g, '');
-    if (cleanInput === expected || cleanInput === '') {
+    if (!secretInput) {
+      setSecretError('Ingresá la clave para continuar.');
+      return;
+    }
+    if (needsAdminSetup && secretInput.length < 6) {
+      setSecretError('Elegí una clave de al menos 6 caracteres.');
+      return;
+    }
+    setAdminSubmitting(true);
+    setSecretError('');
+    try {
+      const endpoint = needsAdminSetup ? '/api/admin/claim' : '/api/admin/login';
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password: secretInput }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.token) {
+        setSecretError(data.error || 'Clave incorrecta. Verificá tu clave.');
+        return;
+      }
+      setAdminToken(data.token);
+      setNeedsAdminSetup(false);
       setAdminModalOpen(false);
       setSecretInput('');
       setSecretError('');
       navigate(buildCmsPath('experiences'));
-    } else {
-      setSecretError('Ruta secreta incorrecta. Verificá tu clave.');
+    } catch {
+      setSecretError('Error de conexión con el servidor.');
+    } finally {
+      setAdminSubmitting(false);
     }
   };
 
-  const isCms = route.mode === 'cms';
+  const isCms = route.mode === 'cms' && Boolean(adminToken);
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F6F5F1] text-[#111815]">
-      {isCms ? (
+    <div
+      className={
+        isCms
+          ? 'min-h-screen flex flex-col bg-[#F6F5F1] text-[#111815]'
+          : 'min-h-screen flex flex-col'
+      }
+    >
+      {isCms && (
         <TopNavbar
           activeTab={route.tab}
           onChangeTab={handleCmsTabChange}
@@ -242,51 +306,30 @@ export function App() {
             setExpFormOpen(true);
           }}
         />
-      ) : (
-        <PublicNavbar
-          onExploreClick={() => {
-            const target = document.getElementById('elementos');
-            if (target) target.scrollIntoView({ behavior: 'smooth' });
-          }}
-        />
       )}
 
       {loading ? (
-        <div className="max-w-[1280px] w-full mx-auto px-4 sm:px-8 py-12 space-y-6">
-          <div className="h-10 w-64 rounded-lg bg-[#E5E3DC] animate-pulse" />
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
-            <div className="h-72 rounded-2xl bg-white border border-[#E5E3DC] animate-pulse" />
-            <div className="h-72 rounded-2xl bg-white border border-[#E5E3DC] animate-pulse" />
-            <div className="h-72 rounded-2xl bg-white border border-[#E5E3DC] animate-pulse" />
+        isCms ? (
+          <div className="max-w-[1280px] w-full mx-auto px-4 sm:px-8 py-12 space-y-6">
+            <div className="h-10 w-64 rounded-lg bg-[#E5E3DC] animate-pulse" />
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
+              <div className="h-72 rounded-2xl bg-white border border-[#E5E3DC] animate-pulse" />
+              <div className="h-72 rounded-2xl bg-white border border-[#E5E3DC] animate-pulse" />
+              <div className="h-72 rounded-2xl bg-white border border-[#E5E3DC] animate-pulse" />
+            </div>
           </div>
-        </div>
+        ) : (
+          <div className="min-h-screen" />
+        )
       ) : (
         <div className="flex-1">
           {!isCms && (
-            <>
-              <PublicPlatformView
-                hosts={hosts}
-                experiences={experiences}
-                onSelectExperience={(exp) => setDetailExperience(exp)}
-              />
-              <footer className="bg-white border-t border-[#E5E3DC] py-6">
-                <div className="max-w-[1280px] mx-auto px-4 sm:px-8 flex flex-wrap items-center justify-between gap-4 text-xs text-[#64748B]">
-                  <span>© 2026 INVITÁ · Hecho en Guatemala</span>
-                  <div className="flex items-center gap-4">
-                    <span>El destino es la excusa. Lo importante es la gente.</span>
-                    <button
-                      type="button"
-                      onClick={() => setAdminModalOpen(true)}
-                      title="Acceso Administrador (CMS Privado)"
-                      className="inline-flex items-center gap-1 text-[#475569] hover:text-[#0F291E] font-medium transition-colors"
-                    >
-                      <Lock className="w-3 h-3" aria-hidden="true" />
-                      <span>Admin</span>
-                    </button>
-                  </div>
-                </div>
-              </footer>
-            </>
+            <PublicPlatformView
+              hosts={hosts}
+              experiences={experiences}
+              onSelectExperience={(exp) => setDetailExperience(exp)}
+              onRequestAdminAccess={openAdminAccessModal}
+            />
           )}
 
           {isCms && route.tab === 'experiences' && (
@@ -334,7 +377,7 @@ export function App() {
         }
       />
 
-      {/* Admin Secret Access Modal */}
+      {/* Admin Passcode Modal */}
       {adminModalOpen && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#0F291E]/60 backdrop-blur-[2px]"
@@ -349,10 +392,12 @@ export function App() {
               </div>
               <div>
                 <h3 id="admin-modal-title" className="text-base font-extrabold text-[#111815]">
-                  Acceso CMS Privado
+                  {needsAdminSetup ? 'Configurá tu clave de administrador' : 'Acceso al Panel Administrador'}
                 </h3>
                 <p className="text-xs text-[#64748B]">
-                  Ingresá tu ruta secreta o dejalo en blanco para usar la predeterminada.
+                  {needsAdminSetup
+                    ? 'Elegí una clave (mínimo 6 caracteres) para proteger el panel de gestión.'
+                    : 'Ingresá la clave de administrador para acceder al panel.'}
                 </p>
               </div>
             </div>
@@ -360,17 +405,18 @@ export function App() {
             <form onSubmit={handleAdminSubmit} className="space-y-3">
               <div>
                 <label htmlFor="admin-secret" className="block text-xs font-bold text-[#0F291E] mb-1">
-                  Ruta secreta (ej. {getCmsSecretPath()})
+                  {needsAdminSetup ? 'Nueva clave de administrador' : 'Clave de administrador'}
                 </label>
                 <input
                   id="admin-secret"
-                  type="text"
+                  type="password"
+                  autoComplete={needsAdminSetup ? 'new-password' : 'current-password'}
                   value={secretInput}
                   onChange={(e) => {
                     setSecretInput(e.target.value);
                     setSecretError('');
                   }}
-                  placeholder={getCmsSecretPath()}
+                  placeholder="••••••••"
                   className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1] text-sm focus:outline-none focus:border-[#0F291E]"
                   autoFocus
                 />
@@ -382,16 +428,26 @@ export function App() {
               <div className="flex justify-end gap-2 pt-2">
                 <button
                   type="button"
-                  onClick={() => setAdminModalOpen(false)}
+                  onClick={() => {
+                    setAdminModalOpen(false);
+                    if (route.mode === 'cms' && !adminToken) {
+                      navigate('/');
+                    }
+                  }}
                   className="px-4 py-2 rounded-lg border border-[#CBD5E1] text-sm font-semibold text-[#334155]"
                 >
                   Cancelar
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 rounded-lg bg-[#EA580C] hover:bg-[#C2410C] text-white text-sm font-bold"
+                  disabled={adminSubmitting}
+                  className="px-4 py-2 rounded-lg bg-[#EA580C] hover:bg-[#C2410C] disabled:opacity-60 text-white text-sm font-bold"
                 >
-                  Entrar al CMS
+                  {adminSubmitting
+                    ? 'Verificando...'
+                    : needsAdminSetup
+                      ? 'Guardar clave y entrar'
+                      : 'Entrar al panel'}
                 </button>
               </div>
             </form>

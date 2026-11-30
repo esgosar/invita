@@ -10,6 +10,9 @@ import {
   buildDuplicateExperience,
   parseBackupJson,
   formatGTQ,
+  normalizeSocialUrl,
+  buildWhatsAppUrl,
+  getHostSocialLinks,
 } from './cmsLogic';
 import type { Experience, Host } from '../types/cms';
 
@@ -168,4 +171,36 @@ test('parseBackupJson validates structure and formatGTQ formats Quetzales', () =
     assert.equal(good.data.hosts.length, 3);
     assert.equal(good.data.experiences.length, 2);
   }
+});
+
+test('social URL helpers normalize handles, domains, and WhatsApp numbers', () => {
+  assert.equal(
+    normalizeSocialUrl('@alatorregt', 'instagram'),
+    'https://instagram.com/alatorregt',
+  );
+  assert.equal(
+    normalizeSocialUrl('@jef.explora', 'tiktok'),
+    'https://tiktok.com/@jef.explora',
+  );
+  assert.equal(
+    normalizeSocialUrl('facebook.com/alatorregt', 'facebook'),
+    'https://facebook.com/alatorregt',
+  );
+  assert.equal(buildWhatsAppUrl('+502 5555-1234'), 'https://wa.me/50255551234');
+  assert.equal(buildWhatsAppUrl('123'), '');
+
+  const links = getHostSocialLinks({
+    ...sampleHosts[0],
+    instagramUrl: '@jef_gt',
+    tiktokUrl: 'https://tiktok.com/@jef_gt',
+    whatsappNumber: '+502 4444 5678',
+    websiteUrl: 'alatorregt.com',
+  });
+  assert.equal(links.length, 4);
+  assert.deepEqual(
+    links.map((l) => l.platform),
+    ['instagram', 'tiktok', 'whatsapp', 'website'],
+  );
+  assert.equal(links[0].href, 'https://instagram.com/jef_gt');
+  assert.equal(links[3].href, 'https://alatorregt.com');
 });
