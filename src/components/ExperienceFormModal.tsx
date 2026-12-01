@@ -276,6 +276,9 @@ export const ExperienceFormModal: React.FC<ExperienceFormModalProps> = ({
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
   const [showAllErrors, setShowAllErrors] = useState(false);
+  const [saveError, setSaveError] = useState('');
+  const isEditing = Boolean(initialExperience?.id);
+  const isDuplicate = Boolean(initialExperience && !initialExperience.id);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -330,6 +333,7 @@ export const ExperienceFormModal: React.FC<ExperienceFormModalProps> = ({
     }
     setErrors({});
     setShowAllErrors(false);
+    setSaveError('');
   }, [isOpen, initialExperience, lockedHostId]);
 
   const currentId = form.id;
@@ -451,6 +455,7 @@ export const ExperienceFormModal: React.FC<ExperienceFormModalProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setSaveError('');
     if (firstMissing) {
       setErrors(liveErrors);
       setShowAllErrors(true);
@@ -461,6 +466,8 @@ export const ExperienceFormModal: React.FC<ExperienceFormModalProps> = ({
     try {
       await onSave(livePayload);
       onClose();
+    } catch (err) {
+      setSaveError(err instanceof Error ? err.message : 'No se pudo guardar. Intentá de nuevo.');
     } finally {
       setSaving(false);
     }
@@ -487,7 +494,11 @@ export const ExperienceFormModal: React.FC<ExperienceFormModalProps> = ({
         <div className="bg-white px-6 py-4 border-b border-[#E5E3DC] flex items-center justify-between gap-4">
           <div>
             <h2 id="exp-form-title" className="text-lg font-extrabold text-[#0F291E]">
-              {initialExperience ? 'Editar experiencia' : 'Crear nueva experiencia'}
+              {isEditing
+                ? 'Editar experiencia'
+                : isDuplicate
+                  ? 'Nueva salida (copia)'
+                  : 'Crear nueva experiencia'}
             </h2>
             <p className="text-xs text-[#64748B]">
               Asigná uno o varios anfitriones (agencia + guías) y revisá la vista
@@ -1066,7 +1077,15 @@ export const ExperienceFormModal: React.FC<ExperienceFormModalProps> = ({
           </div>
 
           <div className="bg-white px-6 py-3.5 border-t border-[#E5E3DC] flex flex-wrap items-center justify-end gap-3 shrink-0">
-            {firstMissing ? (
+            {saveError ? (
+              <span
+                role="alert"
+                className="mr-auto inline-flex items-center gap-1.5 min-w-0 text-left text-xs font-semibold rounded-lg px-2.5 py-1.5 text-[#B91C1C] bg-[#FEF2F2]"
+              >
+                <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span>{saveError}</span>
+              </span>
+            ) : firstMissing ? (
               <button
                 type="button"
                 onClick={() => {
@@ -1111,7 +1130,7 @@ export const ExperienceFormModal: React.FC<ExperienceFormModalProps> = ({
             >
               {saving
                 ? 'Guardando...'
-                : initialExperience
+                : isEditing
                   ? 'Guardar cambios'
                   : 'Publicar experiencia'}
             </button>

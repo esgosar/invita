@@ -421,7 +421,7 @@ export const HostsCmsModule: React.FC<HostsCmsModuleProps> = ({
                   Acceso de {credHost.nombre}
                 </h3>
                 <p className="text-xs text-[#64748B]">
-                  Al iniciar sesión en &ldquo;Publicá tu experiencia&rdquo;, solo verá sus propias rutas.
+                  Al entrar con &ldquo;Iniciar sesión&rdquo;, solo verá sus propias rutas y reservas.
                 </p>
               </div>
             </div>

@@ -134,3 +134,73 @@ export interface HostAccountSummary {
   source: 'env' | 'runtime';
 }
 
+
+export type ReservaEstado = 'pendiente_pago' | 'pagada' | 'cancelada';
+
+export interface ReservaCliente {
+  nombre: string;
+  apellido: string;
+  correo: string;
+  telefono: string;
+}
+
+export interface ReservaHistorial {
+  estado: ReservaEstado;
+  fecha: string;
+  por?: string;
+}
+
+/** Datos que envía el sitio público al reservar. */
+export interface NuevaReserva {
+  experienciaId: string;
+  /** Fecha de salida "YYYY-MM-DD". */
+  fecha: string;
+  horario?: string;
+  modalidad: string;
+  puntoSalida: string;
+  personas: number;
+  precioUnitario: number;
+  total: number;
+  aPagar: number;
+  plan: 'total' | 'anticipo';
+  metodoPago: 'tarjeta' | 'transferencia';
+  cliente: ReservaCliente;
+  nota?: string;
+}
+
+export interface Reserva extends NuevaReserva {
+  codigo: string;
+  estado: ReservaEstado;
+  experienciaTitulo: string;
+  experienciaImagen?: string;
+  experienciaDestino?: string;
+  /** Anfitriones de la experiencia al momento de reservar. */
+  anfitrionesIds: string[];
+  creadaEn: string;
+  actualizadaEn: string;
+  historial: ReservaHistorial[];
+}
+
+/** Lo que ve cualquiera que tenga el código (datos de contacto enmascarados). */
+export interface ReservaPublica {
+  codigo: string;
+  estado: ReservaEstado;
+  experienciaId: string;
+  experienciaTitulo: string;
+  experienciaImagen?: string;
+  experienciaDestino?: string;
+  fecha: string;
+  horario?: string;
+  modalidad: string;
+  puntoSalida: string;
+  personas: number;
+  total: number;
+  aPagar: number;
+  plan: 'total' | 'anticipo';
+  metodoPago: 'tarjeta' | 'transferencia';
+  clienteNombre: string;
+  correoParcial: string;
+  creadaEn: string;
+  actualizadaEn: string;
+  historial: ReservaHistorial[];
+}

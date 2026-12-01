@@ -7,6 +7,7 @@ import {
   resolveExperienceHosts,
 } from '../utils/cmsLogic';
 import { HostNameLinks } from './HostNameLinks';
+import { NavActions } from './NavActions';
 import { ResilientImage } from './ResilientImage';
 import { SocialLinksRow } from './SocialLinksRow';
 import '../styles/publicSite.css';
@@ -17,6 +18,8 @@ interface PublicPlatformViewProps {
   initialQuery?: string;
   onSelectExperience: (experience: Experience) => void;
   onSelectHost?: (host: Host) => void;
+  onFindBooking?: () => void;
+  isAuthenticated?: boolean;
   onRequestAdminAccess: () => void;
 }
 
@@ -160,6 +163,8 @@ export const PublicPlatformView: React.FC<PublicPlatformViewProps> = ({
   initialQuery = '',
   onSelectExperience,
   onSelectHost,
+  onFindBooking,
+  isAuthenticated,
   onRequestAdminAccess,
 }) => {
   const [heroQuery, setHeroQuery] = useState(initialQuery);
@@ -417,32 +422,11 @@ export const PublicPlatformView: React.FC<PublicPlatformViewProps> = ({
             </button>
           </form>
 
-          <div className="nav-acciones">
-            <a
-              href="#unite"
-              className="nav-accion"
-              onClick={(e) => {
-                e.preventDefault();
-                onRequestAdminAccess();
-              }}
-            >
-              <svg viewBox="0 0 24 24">
-                <path d="M12 5v14M5 12h14" />
-              </svg>
-              <span>Publicá tu experiencia</span>
-            </a>
-            <button
-              type="button"
-              className="nav-accion"
-              onClick={() => showToast('El inicio de sesión llega pronto.')}
-            >
-              <svg viewBox="0 0 24 24">
-                <circle cx="12" cy="8" r="4" />
-                <path d="M4.5 20c1.2-3.6 4-5.5 7.5-5.5s6.3 1.9 7.5 5.5" />
-              </svg>
-              <span>Iniciar sesión</span>
-            </button>
-          </div>
+          <NavActions
+            onFindBooking={() => onFindBooking?.()}
+            onLogin={() => onRequestAdminAccess()}
+            isAuthenticated={isAuthenticated}
+          />
         </div>
 
         <nav className="nav-menu" aria-label="Principal">

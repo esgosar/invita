@@ -9,6 +9,7 @@ import {
 } from '../utils/cmsLogic';
 import { HostSellos } from './HostSellos';
 import { HostNameLinks } from './HostNameLinks';
+import { PublicSimpleHeader } from './PublicSimpleHeader';
 import { ResilientImage } from './ResilientImage';
 import { SocialLinksRow } from './SocialLinksRow';
 import '../styles/publicSite.css';
@@ -19,6 +20,9 @@ interface HostPublicPageProps {
   experiences: Experience[];
   onNavigateHome: () => void;
   onSelectExperience: (exp: Experience) => void;
+  onFindBooking?: () => void;
+  onRequestLogin?: () => void;
+  isAuthenticated?: boolean;
 }
 
 export const HostPublicPage: React.FC<HostPublicPageProps> = ({
@@ -27,30 +31,21 @@ export const HostPublicPage: React.FC<HostPublicPageProps> = ({
   experiences,
   onNavigateHome,
   onSelectExperience,
+  onFindBooking,
+  onRequestLogin,
+  isAuthenticated,
 }) => {
   useEffect(() => {
     window.scrollTo({ top: 0 });
   }, [host?.id]);
 
   const header = (
-    <header className="nav solida">
-      <div className="nav-fila">
-        <a
-          href="/"
-          className="logo"
-          aria-label="INVITÁ, inicio"
-          onClick={(e) => {
-            e.preventDefault();
-            onNavigateHome();
-          }}
-        >
-          INVIT
-          <span className="logo-a">
-            A<i className="tilde" />
-          </span>
-        </a>
-      </div>
-    </header>
+    <PublicSimpleHeader
+      onNavigateHome={onNavigateHome}
+      onFindBooking={() => onFindBooking?.()}
+      onLogin={() => onRequestLogin?.()}
+      isAuthenticated={isAuthenticated}
+    />
   );
 
   if (!host) {

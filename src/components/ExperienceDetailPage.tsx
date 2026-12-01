@@ -1,7 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import type { ElementType, Experience, Host } from '../types/cms';
+import type {
+  ElementType,
+  Experience,
+  Host,
+  NuevaReserva,
+  ReservaPublica,
+} from '../types/cms';
 import {
   experienceHasElement,
   formatExplorers,
@@ -18,6 +24,7 @@ import {
 } from '../utils/experienceDetails';
 import { HostSellos } from './HostSellos';
 import { HostNameLinks } from './HostNameLinks';
+import { NavActions } from './NavActions';
 import { ResilientImage } from './ResilientImage';
 import { SocialLinksRow } from './SocialLinksRow';
 import { CheckoutModal } from './CheckoutModal';
@@ -31,8 +38,9 @@ interface ExperienceDetailPageProps {
   onNavigateHome: (searchQuery?: string) => void;
   onSelectExperience: (exp: Experience) => void;
   onSelectHost?: (host: Host) => void;
+  onFindBooking?: (codigo?: string) => void;
   onRequestAdminAccess: () => void;
-  onReservationConfirmed: (expId: string, personas: number) => Promise<void>;
+  onReservationConfirmed: (nueva: NuevaReserva) => Promise<ReservaPublica>;
 }
 
 const DIAS_CORTOS = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
@@ -84,6 +92,7 @@ export const ExperienceDetailPage: React.FC<ExperienceDetailPageProps> = ({
   onNavigateHome,
   onSelectExperience,
   onSelectHost,
+  onFindBooking,
   onRequestAdminAccess,
   onReservationConfirmed,
 }) => {
@@ -440,34 +449,11 @@ export const ExperienceDetailPage: React.FC<ExperienceDetailPageProps> = ({
             </button>
           </form>
 
-          <div className="nav-acciones">
-            <a
-              href="#unite"
-              className="nav-accion"
-              onClick={(e) => {
-                e.preventDefault();
-                onRequestAdminAccess();
-              }}
-            >
-              <svg viewBox="0 0 24 24">
-                <path d="M12 5v14M5 12h14" />
-              </svg>
-              <span>
-                {isAuthenticatedCms ? 'Ir a mi panel' : 'Publicá tu experiencia'}
-              </span>
-            </a>
-            <button
-              type="button"
-              className="nav-accion"
-              onClick={() => onRequestAdminAccess()}
-            >
-              <svg viewBox="0 0 24 24">
-                <circle cx="12" cy="8" r="4" />
-                <path d="M4.5 20c1.2-3.6 4-5.5 7.5-5.5s6.3 1.9 7.5 5.5" />
-              </svg>
-              <span>{isAuthenticatedCms ? 'Mi cuenta' : 'Iniciar sesión'}</span>
-            </button>
-          </div>
+          <NavActions
+            onFindBooking={() => onFindBooking?.()}
+            onLogin={() => onRequestAdminAccess()}
+            isAuthenticated={isAuthenticatedCms}
+          />
         </div>
       </header>
 
@@ -1238,9 +1224,8 @@ export const ExperienceDetailPage: React.FC<ExperienceDetailPageProps> = ({
           unitPrice={currentUnitPrice}
           cancellationPolicy={detailModel.datos.cancelacion}
           onClose={() => setCheckoutOpen(false)}
-          onReservationConfirmed={async (qty) => {
-            await onReservationConfirmed(activeExperience.id, qty);
-          }}
+          onReservationConfirmed={onReservationConfirmed}
+          onViewBooking={(codigo) => onFindBooking?.(codigo)}
           onToast={showToast}
         />
       )}

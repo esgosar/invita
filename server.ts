@@ -1,7 +1,10 @@
 import crypto from 'crypto';
-import express, { NextFunction, Request, Response } from 'express';
+import express, { type NextFunction, type Request, type Response } from 'express';
+import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { handleInvitaApi } from './shared/invitaApi';
+import { createMemoryStore } from './shared/memoryStore';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -10,6 +13,65 @@ const app = express();
 const port = 3000;
 
 app.set('trust proxy', 1);
+
+// API de datos, imágenes y reservas (la misma que usa Cloudflare Pages con D1).
+// En desarrollo se guarda en .data/invita-dev.json.
+const DEV_DATA_FILE = path.resolve(__dirname, '.data', 'invita-dev.json');
+const devStore = createMemoryStore({
+  load: () => {
+    try {
+      return JSON.parse(fs.readFileSync(DEV_DATA_FILE, 'utf8'));
+    } catch {
+      return null;
+    }
+  },
+  save: (data) => {
+    fs.mkdirSync(path.dirname(DEV_DATA_FILE), { recursive: true });
+    fs.writeFileSync(DEV_DATA_FILE, JSON.stringify(data));
+  },
+});
+
+app.use(['/api/data', '/api/img', '/api/reservas'], async (req, res, next) => {
+  try {
+    const chunks: Buffer[] = [];
+    let size = 0;
+    for await (const chunk of req) {
+      size += chunk.length;
+      if (size > 25 * 1024 * 1024) {
+        res.status(413).json({ error: 'La solicitud es demasiado grande.' });
+        return;
+      }
+      chunks.push(chunk as Buffer);
+    }
+    const headers = new Headers();
+    for (const [k, v] of Object.entries(req.headers)) {
+      if (typeof v === 'string') headers.set(k, v);
+    }
+    const hasBody = !['GET', 'HEAD'].includes(req.method);
+    const request = new globalThis.Request(`http://${req.headers.host || 'localhost'}${req.originalUrl}`, {
+      method: req.method,
+      headers,
+      body: hasBody ? Buffer.concat(chunks) : undefined,
+    });
+    const response = await handleInvitaApi(request, {
+      store: devStore,
+      getSession: async (r) => {
+        const auth = r.headers.get('authorization') || '';
+        return getSessionForToken(auth.startsWith('Bearer ') ? auth.slice(7).trim() : null);
+      },
+    });
+    if (!response) {
+      next();
+      return;
+    }
+    res.status(response.status);
+    response.headers.forEach((value, key) => res.setHeader(key, value));
+    res.send(Buffer.from(await response.arrayBuffer()));
+  } catch (err) {
+    next(err);
+  }
+});
+
 app.use(express.json({ limit: '16kb' }));
 
 const SESSION_TTL_MS = 24 * 60 * 60 * 1000;

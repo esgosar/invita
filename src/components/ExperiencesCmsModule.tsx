@@ -37,6 +37,8 @@ interface ExperiencesCmsModuleProps {
   onPreviewExperience: (exp: Experience) => void;
   onAcceptInvitation?: (exp: Experience) => Promise<void>;
   onDeclineInvitation?: (exp: Experience) => Promise<void>;
+  /** Contenido extra arriba del módulo (estado del servidor, reservas pendientes). */
+  topSlot?: React.ReactNode;
 }
 
 export const ExperiencesCmsModule: React.FC<ExperiencesCmsModuleProps> = ({
@@ -51,6 +53,7 @@ export const ExperiencesCmsModule: React.FC<ExperiencesCmsModuleProps> = ({
   onPreviewExperience,
   onAcceptInvitation,
   onDeclineInvitation,
+  topSlot,
 }) => {
   const [query, setQuery] = useState('');
   const [elementFilter, setElementFilter] = useState('Todos');
@@ -115,6 +118,8 @@ export const ExperiencesCmsModule: React.FC<ExperiencesCmsModuleProps> = ({
           Nueva experiencia
         </button>
       </div>
+
+      {topSlot}
 
       {/* Pending collaboration invitations for scoped host */}
       {scopedHost && pendingInvitations.length > 0 && (

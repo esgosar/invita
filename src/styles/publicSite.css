@@ -3450,3 +3450,324 @@ body.invita-public-body {
     left: calc(60px + 10px + 12px);
   }
 }
+
+/* Checkout: estado de la reserva y errores de envío */
+.invita-public .ck-estado {
+  margin: -6px 0 16px;
+  font-size: 13.5px;
+  color: #92400E;
+  background: #FFFBEB;
+  border: 1px solid #FCD34D;
+  border-radius: 10px;
+  padding: 8px 12px;
+  display: inline-block;
+}
+
+.invita-public .ck-error-envio {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #FEF2F2;
+  border: 1px solid #FECACA;
+  font-size: 13.5px;
+}
+
+/* Página "Encuentra tu experiencia" */
+.invita-public .mr {
+  max-width: 880px;
+  margin: 0 auto;
+  padding: 104px 20px 72px;
+}
+
+.invita-public .mr-buscar {
+  text-align: center;
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+}
+
+.invita-public .mr-ico {
+  width: 56px;
+  height: 56px;
+  border-radius: 18px;
+  display: grid;
+  place-items: center;
+  background: #FFF7ED;
+  color: var(--terracota-osc);
+}
+
+.invita-public .mr-ico svg,
+.invita-public .nav-accion svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.invita-public .mr-ico svg {
+  width: 28px;
+  height: 28px;
+}
+
+.invita-public .mr-buscar h1 {
+  margin: 4px 0 0;
+  font-size: clamp(28px, 5vw, 40px);
+  line-height: 1.1;
+}
+
+.invita-public .mr-buscar > p {
+  margin: 0;
+  color: var(--suave);
+  max-width: 46ch;
+}
+
+.invita-public .mr-form {
+  margin-top: 10px;
+  display: flex;
+  gap: 8px;
+  width: 100%;
+  max-width: 460px;
+}
+
+.invita-public .mr-form input {
+  flex: 1;
+  min-width: 0;
+  height: 52px;
+  padding: 0 18px;
+  border-radius: 14px;
+  border: 1.5px solid var(--linea);
+  background: #fff;
+  font: 700 18px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+  letter-spacing: .08em;
+  text-align: center;
+  color: var(--noche);
+}
+
+.invita-public .mr-form input:focus {
+  outline: none;
+  border-color: var(--terracota);
+  box-shadow: 0 0 0 4px rgba(234, 88, 12, .14);
+}
+
+.invita-public .mr-form .btn {
+  height: 52px;
+  padding: 0 24px;
+}
+
+.invita-public .mr-error {
+  margin: 4px 0 0;
+  color: #B91C1C;
+  font-size: 14px;
+}
+
+.invita-public .mr-mis {
+  margin-top: 6px;
+  display: grid;
+  gap: 6px;
+  justify-items: center;
+}
+
+.invita-public .mr-mis small {
+  color: var(--suave);
+  font-size: 12.5px;
+}
+
+.invita-public .mr-mis > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: center;
+}
+
+.invita-public .mr-chip {
+  font: 700 12.5px ui-monospace, SFMono-Regular, Menlo, monospace;
+  padding: 6px 10px;
+  border-radius: 999px;
+  background: #fff;
+  box-shadow: inset 0 0 0 1px var(--linea);
+  color: var(--noche);
+}
+
+.invita-public .mr-chip:hover {
+  box-shadow: inset 0 0 0 1px var(--terracota);
+  color: var(--terracota-osc);
+}
+
+.invita-public .mr-resultado {
+  margin-top: 36px;
+  display: grid;
+  gap: 18px;
+}
+
+.invita-public .mr-estado {
+  border: 1.5px solid;
+  border-radius: var(--r-lg);
+  padding: 18px 20px;
+  display: grid;
+  gap: 4px;
+}
+
+.invita-public .mr-estado small {
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .06em;
+  opacity: .8;
+}
+
+.invita-public .mr-estado b {
+  font-size: 22px;
+}
+
+.invita-public .mr-estado span {
+  font-size: 14.5px;
+}
+
+.invita-public .mr-grid {
+  display: grid;
+  gap: 18px;
+  padding: 22px;
+  border-radius: var(--r-lg);
+  background: #fff;
+  box-shadow: inset 0 0 0 1px var(--linea);
+}
+
+.invita-public .mr-exp {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+}
+
+.invita-public .mr-exp-foto {
+  width: 104px;
+  height: 80px;
+  border-radius: 14px;
+  overflow: hidden;
+  flex: none;
+  background: var(--superficie-2);
+}
+
+.invita-public .mr-exp-foto img,
+.invita-public .mr-exp-foto > div {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.invita-public .mr-exp-info {
+  min-width: 0;
+}
+
+.invita-public .mr-codigo {
+  font: 700 12.5px ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: var(--suave);
+  letter-spacing: .05em;
+}
+
+.invita-public .mr-exp-info h2 {
+  margin: 2px 0;
+  font-size: 19px;
+  line-height: 1.2;
+}
+
+.invita-public .mr-exp-info p {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--suave);
+}
+
+.invita-public .mr-link {
+  margin-top: 4px;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--terracota-osc);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.invita-public .mr-pasos {
+  list-style: none;
+  margin: 0;
+  padding: 16px 0 0;
+  border-top: 1px solid var(--linea);
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+}
+
+.invita-public .mr-pasos li {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+
+.invita-public .mr-paso-punto {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  flex: none;
+  display: grid;
+  place-items: center;
+  font-size: 13px;
+  font-weight: 800;
+  color: #fff;
+  box-shadow: inset 0 0 0 2px var(--linea);
+  background: #fff;
+}
+
+.invita-public .mr-pasos li.hecho .mr-paso-punto {
+  background: #0F766E;
+  box-shadow: none;
+}
+
+.invita-public .mr-pasos b {
+  display: block;
+  font-size: 14px;
+}
+
+.invita-public .mr-pasos small {
+  font-size: 12.5px;
+  color: var(--suave);
+}
+
+.invita-public .mr-datos {
+  margin: 0;
+  padding-top: 16px;
+  border-top: 1px solid var(--linea);
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 12px 24px;
+}
+
+.invita-public .mr-datos dt {
+  font-size: 12.5px;
+  color: var(--suave);
+}
+
+.invita-public .mr-datos dd {
+  margin: 2px 0 0;
+  font-weight: 700;
+  font-size: 14.5px;
+}
+
+.invita-public .mr-datos dd small {
+  font-weight: 500;
+  color: var(--suave);
+}
+
+@media (max-width: 640px) {
+  .invita-public .mr {
+    padding-top: 88px;
+  }
+  .invita-public .mr-form {
+    flex-direction: column;
+  }
+  .invita-public .mr-pasos,
+  .invita-public .mr-datos {
+    grid-template-columns: 1fr;
+  }
+  .invita-public .nav-accion span {
+    font-size: 11px;
+  }
+}

@@ -4,6 +4,7 @@ export type AppRoute =
   | { mode: 'public'; query?: string }
   | { mode: 'experience'; id: string }
   | { mode: 'host'; id: string }
+  | { mode: 'booking'; codigo: string }
   | { mode: 'cms'; tab: CmsTab };
 
 export const DEFAULT_CMS_SECRET_PATH = 'estudio-invita-gt';
@@ -72,6 +73,13 @@ export function parseAppRoute(
       return { mode: 'cms', tab: 'experiences' };
     }
 
+    if (cleanPath === '/mi-reserva') {
+      return {
+        mode: 'booking',
+        codigo: (params.get('codigo') || '').trim(),
+      };
+    }
+
     if (cleanPath === '/anfitrion') {
       return {
         mode: 'host',
@@ -105,6 +113,11 @@ export function buildCmsPath(
 export function buildExperiencePath(experienceId: string): string {
   const cleanId = experienceId.trim();
   return `/experiencia?id=${encodeURIComponent(cleanId)}`;
+}
+
+export function buildBookingPath(codigo = ''): string {
+  const clean = codigo.trim();
+  return clean ? `/mi-reserva?codigo=${encodeURIComponent(clean)}` : '/mi-reserva';
 }
 
 export function buildHostPath(hostId: string): string {

@@ -1,5 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
-import type { ElementType, Experience, Host } from '../types/cms';
+import type {
+  ElementType,
+  Experience,
+  Host,
+  NuevaReserva,
+  ReservaPublica,
+} from '../types/cms';
+import { ESTADOS_RESERVA, toIsoDate } from '../utils/reservas';
 import { formatGTQ } from '../utils/cmsLogic';
 import {
   computeReservationTotals,
@@ -21,7 +28,9 @@ interface CheckoutModalProps {
   unitPrice: number;
   cancellationPolicy: string;
   onClose: () => void;
-  onReservationConfirmed: (personas: number) => Promise<void> | void;
+  onReservationConfirmed: (nueva: NuevaReserva) => Promise<ReservaPublica>;
+  /** Abre la página de estado de la reserva. */
+  onViewBooking?: (codigo: string) => void;
   onToast?: (msg: string) => void;
 }
 
@@ -78,6 +87,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   cancellationPolicy,
   onClose,
   onReservationConfirmed,
+  onViewBooking,
   onToast,
 }) => {
   const [step, setStep] = useState<1 | 2 | 3>(1);
@@ -102,6 +112,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   const [processing, setProcessing] = useState(false);
   const [bookingCode, setBookingCode] = useState('');
   const [confirmedPersonas, setConfirmedPersonas] = useState<number | null>(null);
+  const [submitError, setSubmitError] = useState('');
 
   const bodyRef = useRef<HTMLDivElement | null>(null);
 
@@ -117,6 +128,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
     setProcessing(false);
     setBookingCode('');
     setConfirmedPersonas(null);
+    setSubmitError('');
     setClient({
       nombre: '',
       apellido: '',
@@ -195,15 +207,40 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
       return;
     }
     setTermsError('');
+    setSubmitError('');
     setProcessing(true);
-    window.setTimeout(async () => {
-      const code = `INV-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+    const totals = computeReservationTotals(unitPrice, personas, paymentPlan);
+    try {
+      const reserva = await onReservationConfirmed({
+        experienciaId: experience.id,
+        fecha: toIsoDate(departureDate),
+        horario: timeSlot,
+        modalidad: modality.nombre,
+        puntoSalida: pickupPoint.nombre,
+        personas,
+        precioUnitario: unitPrice,
+        total: totals.total,
+        aPagar: totals.aPagar,
+        plan: paymentPlan,
+        metodoPago: paymentMethod,
+        cliente: {
+          nombre: client.nombre.trim(),
+          apellido: client.apellido.trim(),
+          correo: client.correo.trim(),
+          telefono: `${client.prefijo} ${client.telefono}`.trim(),
+        },
+        nota: client.nota.trim() || undefined,
+      });
       setConfirmedPersonas(personas);
-      setBookingCode(code);
-      setProcessing(false);
+      setBookingCode(reserva.codigo);
       setStep(3);
-      await onReservationConfirmed(personas);
-    }, 650);
+    } catch (err) {
+      setSubmitError(
+        err instanceof Error ? err.message : 'No pudimos completar la reserva. Intentá de nuevo.',
+      );
+    } finally {
+      setProcessing(false);
+    }
   };
 
   const copyText = (value: string) => {
@@ -244,7 +281,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
             <small id="ckPaso">
               {step < 3
                 ? `Paso ${step} de 2 · ${step === 1 ? 'Tus datos' : 'Pago'}`
-                : 'Reserva confirmada'}
+                : 'Reserva registrada · pendiente de pago'}
             </small>
           </div>
 
@@ -596,6 +633,11 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                   </label>
                   <p className="ck-error">{termsError}</p>
                 </section>
+                {submitError && (
+                  <p className="ck-error ck-error-envio" role="alert">
+                    {submitError}
+                  </p>
+                )}
               </>
             )}
 
@@ -610,10 +652,11 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                   </span>
                   <h2>¡Ya sos parte de la mara, {client.nombre}!</h2>
                   <p className="ck-sub">
-                    {paymentMethod === 'tarjeta'
-                      ? 'Tu pago quedó resguardado por INVITÁ.'
-                      : 'Tu lugar queda apartado mientras confirmamos tu boleta.'}{' '}
-                    Te enviamos los detalles a <b>{client.correo}</b>.
+                    Tu lugar quedó apartado. Guardá tu código: con él podés ver el estado de tu
+                    reserva en <b>Encuentra tu experiencia</b>.
+                  </p>
+                  <p className="ck-estado">
+                    Estado: <b>{ESTADOS_RESERVA.pendiente_pago.label}</b>
                   </p>
                   <div className="ck-codigo">
                     <small>Código de reserva</small>
@@ -631,12 +674,15 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                 <section className="ck-sec">
                   <h2>Lo que sigue</h2>
                   <ol className="ck-pasos">
-                    {paymentMethod === 'transferencia' && (
-                      <li>
-                        <b>Enviá tu boleta</b>
-                        <span>Transferí y mandanos la foto por WhatsApp con tu código.</span>
-                      </li>
-                    )}
+                    <li>
+                      <b>Tu anfitrión confirma el pago</b>
+                      <span>
+                        {paymentMethod === 'transferencia'
+                          ? 'Transferí y mandá la foto de tu boleta por WhatsApp con tu código. '
+                          : ''}
+                        Cuando lo confirme, tu reserva pasa a "Pagada".
+                      </span>
+                    </li>
                     <li>
                       <b>Te sumamos al grupo</b>
                       <span>Tu anfitrión te escribe por WhatsApp 48 h antes.</span>
@@ -767,6 +813,15 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
 
           {step === 3 && (
             <>
+              {onViewBooking && bookingCode && (
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  onClick={() => onViewBooking(bookingCode)}
+                >
+                  Ver estado de mi reserva
+                </button>
+              )}
               <a
                 className="btn btn-ghost"
                 href={`https://wa.me/?text=${encodeURIComponent(whatsappSummary)}`}

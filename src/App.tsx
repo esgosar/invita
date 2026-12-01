@@ -5,8 +5,13 @@ import type {
   Experience,
   Host,
   HostAccountSummary,
+  NuevaReserva,
+  Reserva,
+  ReservaEstado,
 } from './types/cms';
+import type { RemoteStatus } from './services/dataService';
 import {
+  buildBookingPath,
   buildCmsPath,
   buildExperiencePath,
   buildHostPath,
@@ -22,6 +27,9 @@ import {
 import { TopNavbar } from './components/TopNavbar';
 import { PublicPlatformView } from './components/PublicPlatformView';
 import { HostPublicPage } from './components/HostPublicPage';
+import { ReservationLookupPage } from './components/ReservationLookupPage';
+import { ReservationsPanel } from './components/ReservationsPanel';
+import { SyncStatusBanner } from './components/SyncStatusBanner';
 import { ExperienceDetailPage } from './components/ExperienceDetailPage';
 import { ExperiencesCmsModule } from './components/ExperiencesCmsModule';
 import { HostsCmsModule } from './components/HostsCmsModule';
@@ -56,6 +64,10 @@ export function App() {
     null,
   );
   const [backupOpen, setBackupOpen] = useState(false);
+  const [remoteStatus, setRemoteStatus] = useState<RemoteStatus>('unknown');
+  const [publishingData, setPublishingData] = useState(false);
+  const [reservas, setReservas] = useState<Reserva[]>([]);
+  const [reservasLoading, setReservasLoading] = useState(false);
 
   const navigate = (path: string) => {
     window.history.pushState({}, '', path);
@@ -103,7 +115,21 @@ export function App() {
   };
 
   useEffect(() => {
-    loadAll();
+    // Primero se consulta el servidor (si tiene datos, son la fuente de verdad)
+    dataService.init().then((st) => {
+      setRemoteStatus(st.status);
+      loadAll();
+    });
+
+    // Errores de guardado (sin conexión, permisos, fotos repetidas…) como aviso
+    const handleRejection = (e: PromiseRejectionEvent) => {
+      const msg = e.reason instanceof Error ? e.reason.message : '';
+      if (msg) {
+        e.preventDefault();
+        setToastMessage(msg);
+      }
+    };
+    window.addEventListener('unhandledrejection', handleRejection);
 
     const handleRouteChange = () => {
       setRoute(parseAppRoute(window.location.href));
@@ -120,8 +146,65 @@ export function App() {
       window.removeEventListener('popstate', handleRouteChange);
       window.removeEventListener('hashchange', handleRouteChange);
       window.removeEventListener('storage', handleStorageSync);
+      window.removeEventListener('unhandledrejection', handleRejection);
     };
   }, []);
+
+  // El servicio de datos necesita el token para guardar en el servidor
+  useEffect(() => {
+    dataService.setAuthToken(adminToken);
+  }, [adminToken]);
+
+  const loadReservations = async () => {
+    if (!adminToken || !session) return;
+    setReservasLoading(true);
+    try {
+      const list = await dataService.listReservations();
+      setReservas(
+        session.role === 'host' && session.hostId
+          ? list.filter((r) => (r.anfitrionesIds || []).includes(session.hostId as string))
+          : list,
+      );
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'No se pudieron cargar las reservas.');
+    } finally {
+      setReservasLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (adminToken && session) {
+      loadReservations();
+    } else {
+      setReservas([]);
+    }
+  }, [adminToken, session]);
+
+  const handleUpdateReservation = async (codigo: string, estado: ReservaEstado) => {
+    const updated = await dataService.updateReservationStatus(codigo, estado, session?.label);
+    setReservas((prev) => prev.map((r) => (r.codigo === codigo ? updated : r)));
+    setExperiences(await dataService.getExperiences());
+    showToast(
+      estado === 'pagada'
+        ? `Reserva ${codigo} marcada como pagada.`
+        : estado === 'cancelada'
+          ? `Reserva ${codigo} cancelada. Los cupos volvieron a la experiencia.`
+          : `Reserva ${codigo} volvió a pendiente de pago.`,
+    );
+  };
+
+  const handlePublishLocalData = async () => {
+    setPublishingData(true);
+    try {
+      const published = await dataService.publishLocalData();
+      setHosts(published.hosts);
+      setExperiences(published.experiences);
+      setRemoteStatus(dataService.getRemoteStatus().status);
+      showToast('Datos publicados en el servidor. Ya los ven todos los visitantes.');
+    } finally {
+      setPublishingData(false);
+    }
+  };
 
   const openAdminAccessModal = async () => {
     if (adminToken && session) {
@@ -300,7 +383,13 @@ export function App() {
     };
 
     const isEdit = Boolean(safePayload.id);
-    await dataService.saveExperience(safePayload);
+    const existingForBase = safePayload.id
+      ? experiences.find((e) => e.id === safePayload.id)
+      : undefined;
+    await dataService.saveExperience({
+      ...safePayload,
+      _cuposBase: existingForBase ? Number(existingForBase.cuposDisponibles) : undefined,
+    });
     const next = await dataService.getExperiences();
     setExperiences(next);
 
@@ -349,9 +438,10 @@ export function App() {
     showToast(`Rechazaste la invitación de "${exp.titulo}".`);
   };
 
-  const handleReservationConfirmed = async (expId: string, personas: number) => {
-    const next = await dataService.reserveExperienceSpots(expId, personas);
-    setExperiences(next);
+  const handleReservationConfirmed = async (nueva: NuevaReserva) => {
+    const result = await dataService.createReservation(nueva);
+    setExperiences(await dataService.getExperiences());
+    return result.reserva;
   };
 
   const handleDuplicateExperience = async (exp: Experience) => {
@@ -359,10 +449,10 @@ export function App() {
       showToast('No tenés permiso para duplicar esta experiencia.');
       return;
     }
-    await dataService.duplicateExperience(exp.id);
-    const next = await dataService.getExperiences();
-    setExperiences(next);
-    showToast(`Salida duplicada desde "${exp.titulo}".`);
+    const draft = await dataService.buildDuplicateDraft(exp.id);
+    setEditingExperience({ ...draft, id: '' } as Experience);
+    setExpFormOpen(true);
+    showToast('Copia lista: subí fotos originales y publicala.');
   };
 
   const handleDeleteExperience = async (exp: Experience) => {
@@ -494,6 +584,7 @@ export function App() {
 
   const handleLogout = async () => {
     const token = adminToken;
+    dataService.setAuthToken(null);
     setAdminToken(null);
     setSession(null);
     setHostAccounts([]);
@@ -541,6 +632,7 @@ export function App() {
         setSecretError(data.error || 'Usuario o clave incorrectos.');
         return;
       }
+      dataService.setAuthToken(data.token);
       setAdminToken(data.token);
       setSession(data.session as AuthSession);
       setNeedsAdminSetup(false);
@@ -606,7 +698,23 @@ export function App() {
               initialQuery={route.query || ''}
               onSelectExperience={(exp) => navigate(buildExperiencePath(exp.id))}
               onSelectHost={(host) => navigate(buildHostPath(host.id))}
+              onFindBooking={() => navigate(buildBookingPath())}
               onRequestAdminAccess={openAdminAccessModal}
+              isAuthenticated={isAuthenticated}
+            />
+          )}
+
+          {!isCms && route.mode === 'booking' && (
+            <ReservationLookupPage
+              initialCode={route.codigo}
+              experiences={experiences}
+              onNavigateHome={() => navigate(buildPublicSearchPath(''))}
+              onSearchCode={(code) => {
+                window.history.replaceState({}, '', buildBookingPath(code));
+              }}
+              onSelectExperience={(id) => navigate(buildExperiencePath(id))}
+              onRequestLogin={openAdminAccessModal}
+              isAuthenticated={isAuthenticated}
             />
           )}
 
@@ -617,6 +725,9 @@ export function App() {
               experiences={experiences}
               onNavigateHome={() => navigate(buildPublicSearchPath(''))}
               onSelectExperience={(exp) => navigate(buildExperiencePath(exp.id))}
+              onFindBooking={() => navigate(buildBookingPath())}
+              onRequestLogin={openAdminAccessModal}
+              isAuthenticated={isAuthenticated}
             />
           )}
 
@@ -631,6 +742,7 @@ export function App() {
               }
               onSelectExperience={(exp) => navigate(buildExperiencePath(exp.id))}
               onSelectHost={(host) => navigate(buildHostPath(host.id))}
+              onFindBooking={(code) => navigate(buildBookingPath(code || ''))}
               onRequestAdminAccess={openAdminAccessModal}
               onReservationConfirmed={handleReservationConfirmed}
             />
@@ -656,6 +768,25 @@ export function App() {
               onPreviewExperience={(exp) => navigate(buildExperiencePath(exp.id))}
               onAcceptInvitation={handleAcceptInvitation}
               onDeclineInvitation={handleDeclineInvitation}
+              topSlot={
+                <>
+                  <SyncStatusBanner
+                    status={remoteStatus}
+                    isAdmin={session?.role === 'admin'}
+                    publishing={publishingData}
+                    onPublish={handlePublishLocalData}
+                  />
+                  <ReservationsPanel
+                    reservas={reservas}
+                    experiences={experiences}
+                    loading={reservasLoading}
+                    isAdmin={session?.role === 'admin'}
+                    onRefresh={loadReservations}
+                    onUpdateStatus={handleUpdateReservation}
+                    onPreviewExperience={(id) => navigate(buildExperiencePath(id))}
+                  />
+                </>
+              }
             />
           )}
 
