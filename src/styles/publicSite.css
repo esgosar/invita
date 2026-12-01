@@ -3316,3 +3316,137 @@ body.invita-public-body {
     height: 112px;
   }
 }
+
+/* Nombres de anfitrión enlazados a su perfil (por encima del botón de la tarjeta) */
+.invita-public .anf-link {
+  position: relative;
+  z-index: 2;
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 35%, transparent);
+  text-underline-offset: 3px;
+}
+
+.invita-public .anf-link:hover {
+  color: var(--terracota-osc);
+  text-decoration-color: currentColor;
+}
+
+/* Recorrido unificado: salidas, paradas y destino con el mismo formato */
+.invita-public .rec-dia + .rec-dia {
+  margin-top: 22px;
+}
+
+.invita-public .rec-dia-tit {
+  margin: 0 0 10px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--el, #EA580C);
+}
+
+.invita-public .rec-lista {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.invita-public .rec-fila {
+  position: relative;
+  display: grid;
+  grid-template-columns: 70px 26px 1fr 34px;
+  gap: 10px;
+  align-items: start;
+  padding-bottom: 16px;
+}
+
+/* línea vertical que une los puntos */
+.invita-public .rec-fila::after {
+  content: '';
+  position: absolute;
+  left: calc(70px + 10px + 12px);
+  top: 28px;
+  bottom: 2px;
+  width: 2px;
+  background: var(--linea);
+}
+
+.invita-public .rec-fila:last-child::after {
+  display: none;
+}
+
+.invita-public .rec-fila time {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--suave);
+  padding-top: 4px;
+  line-height: 1.3;
+}
+
+.invita-public .rec-fila .pin {
+  width: 26px;
+  height: 26px;
+  font-size: 11.5px;
+  box-shadow: 0 0 0 3px #fff;
+}
+
+.invita-public .rec-fila .pin-parada {
+  width: 14px;
+  height: 14px;
+  margin: 6px;
+  box-shadow: inset 0 0 0 3.5px var(--noche), 0 0 0 3px #fff;
+}
+
+.invita-public .rec-info {
+  min-width: 0;
+  padding-top: 2px;
+}
+
+.invita-public .rec-info b {
+  display: block;
+  font-size: 14.5px;
+  line-height: 1.3;
+}
+
+.invita-public .rec-info p {
+  margin: 2px 0 0;
+  font-size: 13.5px;
+  color: var(--suave);
+}
+
+.invita-public .rec-mapa {
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  color: var(--suave);
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--linea);
+  transition: color .15s, background-color .15s, box-shadow .15s;
+}
+
+.invita-public .rec-mapa:hover,
+.invita-public .rec-mapa:focus-visible {
+  color: var(--terracota-osc);
+  background: #FFF7ED;
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+
+.invita-public .rec-mapa svg {
+  width: 17px;
+  height: 17px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+@media (max-width: 720px) {
+  .invita-public .rec-fila {
+    grid-template-columns: 60px 26px 1fr 34px;
+  }
+  .invita-public .rec-fila::after {
+    left: calc(60px + 10px + 12px);
+  }
+}

@@ -33,6 +33,7 @@ import {
   validateExperienceInput,
 } from '../utils/cmsLogic';
 import { ExperienceCard } from './ExperienceCard';
+import { hasCuratedItinerary } from '../utils/experienceDetails';
 import { DeparturePointsEditor } from './DeparturePointsEditor';
 import { ExperienceGalleryManager } from './ExperienceGalleryManager';
 import { LocationSearchMap, type MapMarker } from './LocationSearchMap';
@@ -246,6 +247,7 @@ const ERROR_TARGET: Record<string, string> = {
   elementos: 'exp-elementos',
   destino: 'exp-destino-search',
   puntosSalida: 'exp-salida-search',
+  horaDestino: 'exp-hora-destino',
   precioGTQ: 'exp-precio',
   fechaSalida: 'exp-fecha',
   cuposTotales: 'exp-cupos-totales',
@@ -370,6 +372,7 @@ export const ExperienceFormModal: React.FC<ExperienceFormModalProps> = ({
   };
 
   const exigencia = getExigenciaScore(form);
+  const curatedItinerary = hasCuratedItinerary(form.id);
   const lessThanDay = Boolean(form.esMenorAUnDia);
   const duracionLabel = buildDurationLabel(lessThanDay, form.duracionDias, form.duracionHoras);
 
@@ -408,6 +411,7 @@ export const ExperienceFormModal: React.FC<ExperienceFormModalProps> = ({
 
   const validate = (payload: ReturnType<typeof buildPayload>) => {
     const validation = validateExperienceInput(payload);
+    if (curatedItinerary) delete validation.horaDestino;
     const reused = findReusedImages(
       [payload.imagenPrincipal, ...(payload.galeriaImagenes || [])],
       experiences,
@@ -674,6 +678,53 @@ export const ExperienceFormModal: React.FC<ExperienceFormModalProps> = ({
                   </>
                 )}
               </section>
+
+              {/* Horarios del recorrido */}
+              {!curatedItinerary && (
+              <section className="bg-white rounded-2xl border border-[#E5E3DC] p-5 space-y-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <Question
+                      htmlFor="exp-hora-destino"
+                      hint={
+                        form.incluyeTransporte
+                          ? 'Así se arma el itinerario que ve el cliente.'
+                          : 'Hora de encuentro en el lugar.'
+                      }
+                    >
+                      {form.incluyeTransporte
+                        ? '¿A qué hora llegan al destino?'
+                        : '¿A qué hora empieza?'}
+                    </Question>
+                    <input
+                      id="exp-hora-destino"
+                      type="time"
+                      value={form.horaDestino || ''}
+                      onChange={(e) => {
+                        setForm({ ...form, horaDestino: e.target.value || undefined });
+                        setErrors({ ...errors, horaDestino: '' });
+                      }}
+                      className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1] text-sm tabular-nums focus:outline-none focus:border-[#0F291E]"
+                    />
+                    {errors.horaDestino && (
+                      <p className="mt-1 text-xs text-[#DC2626]">{errors.horaDestino}</p>
+                    )}
+                  </div>
+                  <div>
+                    <Question htmlFor="exp-hora-fin" hint="Opcional.">
+                      ¿A qué hora termina?
+                    </Question>
+                    <input
+                      id="exp-hora-fin"
+                      type="time"
+                      value={form.horaFin || ''}
+                      onChange={(e) => setForm({ ...form, horaFin: e.target.value || undefined })}
+                      className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1] text-sm tabular-nums focus:outline-none focus:border-[#0F291E]"
+                    />
+                  </div>
+                </div>
+              </section>
+              )}
 
               {/* Precio, fecha y cupos */}
               <section className="bg-white rounded-2xl border border-[#E5E3DC] p-5 space-y-4">

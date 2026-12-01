@@ -8,6 +8,7 @@ import {
   resolveExperienceHosts,
 } from '../utils/cmsLogic';
 import { HostSellos } from './HostSellos';
+import { HostNameLinks } from './HostNameLinks';
 import { ResilientImage } from './ResilientImage';
 import { SocialLinksRow } from './SocialLinksRow';
 import '../styles/publicSite.css';
@@ -168,9 +169,12 @@ export const HostPublicPage: React.FC<HostPublicPageProps> = ({
                       <h3>{exp.titulo}</h3>
                       <span className="prod-meta">
                         {exp.duracion}
-                        {others.length > 0
-                          ? ` · junto a ${others.map((h) => h.nombre).join(' + ')}`
-                          : ''}
+                        {others.length > 0 && (
+                          <>
+                            {' · junto a '}
+                            <HostNameLinks hosts={others} />
+                          </>
+                        )}
                       </span>
                       <span className="prod-els">
                         {elements.map((el) => (

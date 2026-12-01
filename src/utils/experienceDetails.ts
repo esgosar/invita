@@ -1,5 +1,10 @@
 import type { ElementType, Experience } from '../types/cms';
-import { describeExigencia, formatAgeRange, getExigenciaScore } from './cmsLogic';
+import {
+  describeExigencia,
+  format24hTo12h,
+  formatAgeRange,
+  getExigenciaScore,
+} from './cmsLogic';
 
 export interface PickupPoint {
   id: string;
@@ -159,7 +164,7 @@ const CURATED_DETAILS: Record<string, CuratedDetailEntry> = {
         { dia: 1, titulo: 'Ascenso y atardecer', eventos: [['6:00 am', 'Russ Mall', 'Salida desde el centro comercial, Calzada Roosevelt.'], ['7:00 am', 'Antigua Guatemala', 'Punto de paso.'], ['8:00 am', 'Interplaza Chimaltenango', 'Punto de paso.'], ['8:45 am', 'Aldea La Soledad', 'Llegada a las faldas del volcán.'], ['9:00 am', 'Inicio del ascenso', 'Comienza la caminata guiada.'], ['4:30 pm', 'Cumbre', 'Atardecer y erupciones del Volcán de Fuego.'], ['6:00 pm', 'Descenso', 'Regreso con paradas en el camino.']] },
       ],
       camping: [
-        { dia: 1, titulo: 'Ascenso y atardecer', eventos: [['6:00 am', 'Russ Mall', 'Salida desde el centro comercial, Calzada Roosevelt.'], ['8:45 am', 'Aldea La Soledad', 'Llegada a las faldas del volcán.'], ['9:00 am', 'Inicio del ascenso', 'Caminata guiada hacia la zona de camping.'], ['4:00 pm', 'Zona de camping', 'Llegada y armado de tiendas.'], ['4:30 pm', 'Cumbre', 'Atardecer y erupciones del Volcán de Fuego.'], ['6:00 pm', 'Campamento', 'Cena por tu cuenta y noche frente al volcán.']] },
+        { dia: 1, titulo: 'Ascenso y atardecer', eventos: [['6:00 am', 'Russ Mall', 'Salida desde el centro comercial, Calzada Roosevelt.'], ['7:00 am', 'Antigua Guatemala', 'Punto de paso.'], ['8:00 am', 'Interplaza Chimaltenango', 'Punto de paso.'], ['8:45 am', 'Aldea La Soledad', 'Llegada a las faldas del volcán.'], ['9:00 am', 'Inicio del ascenso', 'Caminata guiada hacia la zona de camping.'], ['4:00 pm', 'Zona de camping', 'Llegada y armado de tiendas.'], ['4:30 pm', 'Cumbre', 'Atardecer y erupciones del Volcán de Fuego.'], ['6:00 pm', 'Campamento', 'Cena por tu cuenta y noche frente al volcán.']] },
         { dia: 2, titulo: 'Descenso', eventos: [['7:00 am', 'Levantamiento del campamento', 'Desayuno y recogida del equipo.'], ['7:30 am', 'Descenso', 'Podés bajarte en Antigua, Chimaltenango o Russ Mall.']] },
       ],
     },
@@ -181,7 +186,7 @@ const CURATED_DETAILS: Record<string, CuratedDetailEntry> = {
     puntosIds: ['russ', 'antigua', 'sales'],
     destino: { nombre: 'Meseta del cráter Mackenney', lat: 14.3814, lng: -90.6011 },
     itinerarios: {
-      atardecer: [{ dia: 1, titulo: 'Ascenso y atardecer', eventos: [['12:00 pm', 'Russ Mall', 'Salida desde Calzada Roosevelt.'], ['1:30 pm', 'San Francisco de Sales', 'Llegada a las faldas del volcán.'], ['2:00 pm', 'Inicio del ascenso', 'Caminata guiada entre arena volcánica.'], ['4:00 pm', 'Campos de lava', 'Malvaviscos y fotos en la meseta.'], ['5:45 pm', 'Atardecer', 'Vista a los volcanes de Agua, Fuego y Acatenango.'], ['7:00 pm', 'Descenso y regreso', 'Llegada estimada a la capital: 9:00 pm.']] }],
+      atardecer: [{ dia: 1, titulo: 'Ascenso y atardecer', eventos: [['12:00 pm', 'Russ Mall', 'Salida desde Calzada Roosevelt.'], ['12:45 pm', 'Antigua Guatemala', 'Punto de paso.'], ['1:30 pm', 'San Francisco de Sales', 'Llegada a las faldas del volcán.'], ['2:00 pm', 'Inicio del ascenso', 'Caminata guiada entre arena volcánica.'], ['4:00 pm', 'Campos de lava', 'Malvaviscos y fotos en la meseta.'], ['5:45 pm', 'Atardecer', 'Vista a los volcanes de Agua, Fuego y Acatenango.'], ['7:00 pm', 'Descenso y regreso', 'Llegada estimada a la capital: 9:00 pm.']] }],
       amanecer: [
         { dia: 1, titulo: 'Traslado y ascenso nocturno', eventos: [['1:00 am', 'Russ Mall', 'Salida desde Calzada Roosevelt.'], ['2:30 am', 'San Francisco de Sales', 'Llegada a las faldas del volcán.'], ['3:00 am', 'Inicio del ascenso', 'Caminata guiada hacia la meseta.']] },
         { dia: 2, titulo: 'Amanecer y descenso', eventos: [['5:00 am', 'Meseta', 'Amanecer y campos de lava.'], ['7:00 am', 'Descenso', 'Podés bajarte en Antigua o Russ Mall.']] },
@@ -221,12 +226,12 @@ const CURATED_DETAILS: Record<string, CuratedDetailEntry> = {
     destacados: ['Vuelo en tándem con piloto certificado', 'Vista aérea del lago y sus tres volcanes', 'Fotos y video del vuelo incluidos', 'Aterrizaje en la orilla del lago'],
     datos: { duracion: '2 horas (25 min de vuelo)', idiomas: 'Español e inglés', edad: 12, exigencia: 2, grupo: 'Vuelos individuales en tándem', cancelacion: 'Si el clima no permite volar, reprogramás gratis', recogida: true, desnivel: '—', caminata: 'Sin caminata' },
     modalidades: [
-      { id: 'clasico', nombre: 'Vuelo clásico', desc: '20 a 25 minutos sobre el lago.', duracion: '25 min de vuelo', precios: { palopo: 1100, pana: 1150 } },
-      { id: 'atardecer', nombre: 'Vuelo al atardecer', desc: 'El mismo vuelo con la luz dorada del final del día.', duracion: '25 min de vuelo', precios: { palopo: 1300, pana: 1350 } },
+      { id: 'clasico', nombre: 'Vuelo clásico', desc: '20 a 25 minutos sobre el lago.', duracion: '25 min de vuelo', precios: { pana: 1150, palopo: 1100 } },
+      { id: 'atardecer', nombre: 'Vuelo al atardecer', desc: 'El mismo vuelo con la luz dorada del final del día.', duracion: '25 min de vuelo', precios: { pana: 1350, palopo: 1300 } },
     ],
-    puntosIds: ['palopo', 'pana'],
+    puntosIds: ['pana', 'palopo'],
     destino: { nombre: 'Despegue en el mirador', lat: 14.7150, lng: -91.1200 },
-    itinerarios: { clasico: [{ dia: 1, titulo: 'Tu vuelo', eventos: [['9:00 am', 'Santa Catarina Palopó', 'Encuentro con tu piloto y registro.'], ['9:20 am', 'Mirador de despegue', 'Subida en pick-up y charla de seguridad.'], ['9:45 am', 'Vuelo', '20 a 25 minutos sobre el lago.'], ['10:15 am', 'Aterrizaje', 'En la orilla, con entrega de fotos y video.']] }] },
+    itinerarios: { clasico: [{ dia: 1, titulo: 'Tu vuelo', eventos: [['8:30 am', 'Muelle de Panajachel', 'Encuentro y traslado en lancha a Santa Catarina Palopó.'], ['9:00 am', 'Santa Catarina Palopó', 'Encuentro con tu piloto y registro.'], ['9:20 am', 'Mirador de despegue', 'Subida en pick-up y charla de seguridad.'], ['9:45 am', 'Vuelo', '20 a 25 minutos sobre el lago.'], ['10:15 am', 'Aterrizaje', 'En la orilla, con entrega de fotos y video.']] }] },
     incluye: ['Piloto certificado y equipo completo', 'Seguro de vuelo', 'Traslado al despegue', 'Fotos y video'],
     noIncluye: ['Transporte hasta Atitlán', 'Propinas'],
     llevar: ['Zapatos cerrados', 'Chumpa ligera', 'Lentes de sol'],
@@ -242,7 +247,7 @@ const CURATED_DETAILS: Record<string, CuratedDetailEntry> = {
     destino: { nombre: 'Volcán de Fuego', lat: 14.4730, lng: -90.8810 },
     ruta: [[14.5833, -90.5275], [14.3814, -90.6011], [14.4650, -90.7430], [14.4730, -90.8810], [14.5009, -90.8762], [14.5833, -90.5275]],
     paradas: [{ nombre: 'Volcán de Pacaya', lat: 14.3814, lng: -90.6011 }, { nombre: 'Volcán de Agua', lat: 14.4650, lng: -90.7430 }, { nombre: 'Acatenango', lat: 14.5009, lng: -90.8762 }],
-    itinerarios: { volcanes: [{ dia: 1, titulo: 'Tu vuelo', eventos: [['7:00 am', 'Aeropuerto La Aurora', 'Registro en el hangar.'], ['7:30 am', 'Despegue', 'Rumbo al Pacaya.'], ['7:45 am', 'Volcanes de Agua y Fuego', 'Sobrevuelo con giros para fotos.'], ['8:15 am', 'Aterrizaje', 'Regreso a La Aurora.']] }] },
+    itinerarios: { volcanes: [{ dia: 1, titulo: 'Tu vuelo', eventos: [['7:00 am', 'Aeropuerto La Aurora', 'Registro en el hangar.'], ['7:30 am', 'Despegue', 'Rumbo al Pacaya.'], ['7:45 am', 'Volcanes de Agua y Fuego', 'Sobrevuelo con giros para fotos.'], ['8:15 am', 'Aeropuerto La Aurora', 'Aterrizaje y fin del vuelo.']] }] },
     incluye: ['Vuelo privado', 'Audífonos con micrófono', 'Seguro de pasajero'],
     noIncluye: ['Transporte al aeropuerto'],
     llevar: ['DPI o pasaporte', 'Cámara', 'Ropa cómoda'],
@@ -380,6 +385,10 @@ function findDestinationCoords(destino: string, lugar?: string): { lat: number; 
   return found ? { lat: found.lat, lng: found.lng } : { lat: 14.6349, lng: -90.5069 };
 }
 
+function horaLabel(hhmm?: string): string {
+  return hhmm && /^\d{2}:\d{2}$/.test(hhmm) ? format24hTo12h(hhmm).replace(/^0/, '') : 'Por confirmar';
+}
+
 function buildGallery(primary: string, extras: string[], maxItems = 12): string[] {
   const result: string[] = [];
   const seen = new Set<string>();
@@ -390,6 +399,11 @@ function buildGallery(primary: string, extras: string[], maxItems = 12): string[
     if (result.length >= maxItems) break;
   }
   return result;
+}
+
+/** true si la experiencia tiene un itinerario detallado propio (no se arma desde el panel). */
+export function hasCuratedItinerary(experienceId?: string): boolean {
+  return Boolean(experienceId && CURATED_DETAILS[experienceId]);
 }
 
 export function buildExperienceDetailViewModel(
@@ -483,7 +497,7 @@ export function buildExperienceDetailViewModel(
           .map((p, idx) => ({
             id: p.id || `salida-${idx + 1}`,
             nombre: p.nombre || `Punto de salida ${idx + 1}`,
-            zona: `Salida ${idx + 1} · Hora exacta se confirma al reservar`,
+            zona: `Salida ${idx + 1}`,
             lat: p.lat,
             lng: p.lng,
           }))
@@ -555,15 +569,32 @@ export function buildExperienceDetailViewModel(
         {
           dia: 1,
           titulo: 'Punto de encuentro y recorrido',
-          // Salida(s) y destino se muestran aparte, en la misma línea del itinerario
           eventos: [
+            ...(declaredPoints.length > 0
+              ? declaredPoints.map((p, idx): [string, string, string] => [
+                  horaLabel(experience.puntosSalida?.[idx]?.hora),
+                  p.nombre,
+                  idx === 0 ? 'Salida del transporte.' : 'Punto de recogida.',
+                ])
+              : []),
             [
-              'Cierre',
-              'Regreso',
-              experience.incluyeTransporte
-                ? 'Finalización de la experiencia y retorno a los puntos de salida.'
-                : 'Finalización de la experiencia.',
+              horaLabel(experience.horaDestino),
+              experience.lugar || experience.destino,
+              declaredPoints.length > 0
+                ? 'Llegada al destino.'
+                : 'Encuentro con tu anfitrión en el destino.',
             ],
+            ...(experience.horaFin
+              ? [
+                  [
+                    horaLabel(experience.horaFin),
+                    declaredPoints.length > 0 ? 'Regreso' : 'Cierre',
+                    declaredPoints.length > 0
+                      ? 'Salida de regreso a los puntos de recogida.'
+                      : 'Fin de la experiencia.',
+                  ] as [string, string, string],
+                ]
+              : []),
           ],
         },
       ],
@@ -665,4 +696,220 @@ export function computeReservationTotals(
   const aPagar = paymentPlan === 'anticipo' ? anticipo : total;
   const resto = Math.max(0, total - aPagar);
   return { total, anticipo, resto, aPagar };
+}
+
+/* ------------------------------------------------------------------ */
+/* Recorrido unificado: salidas, paradas y destino en una sola línea   */
+/* ------------------------------------------------------------------ */
+
+export type RecorridoTipo = 'salida' | 'parada' | 'destino';
+
+export interface RecorridoStop {
+  key: string;
+  hora: string;
+  nombre: string;
+  texto: string;
+  tipo: RecorridoTipo;
+  /** Número del punto de salida (1, 2, …) cuando `tipo` es "salida". */
+  numero?: number;
+  lat: number;
+  lng: number;
+  /** Clave del marcador en el mapa al que apunta esta parada. */
+  markerKey: string;
+}
+
+export interface RecorridoDia {
+  dia: number;
+  titulo: string;
+  paradas: RecorridoStop[];
+}
+
+export interface RecorridoMarker {
+  key: string;
+  tipo: RecorridoTipo;
+  label: string;
+  nombre: string;
+  lat: number;
+  lng: number;
+}
+
+/** Lugares frecuentes de los itinerarios que no son salidas ni destinos. */
+const LUGARES_CONOCIDOS: Array<{ match: string; nombre: string; lat: number; lng: number }> = [
+  { match: 'zona de camping', nombre: 'Zona de camping', lat: 14.5045, lng: -90.8735 },
+  { match: 'campos de lava', nombre: 'Campos de lava', lat: 14.3850, lng: -90.6035 },
+  { match: 'mirador el narigon', nombre: 'Mirador El Narigón', lat: 15.5300, lng: -89.9575 },
+  { match: 'pozas', nombre: 'Pozas de Semuc Champey', lat: 15.5333, lng: -89.9600 },
+  { match: "cueva k", nombre: 'Cueva K’an Ba', lat: 15.5395, lng: -89.9655 },
+  { match: 'rio cahabon', nombre: 'Río Cahabón', lat: 15.5380, lng: -89.9635 },
+  { match: 'laguna brava', nombre: 'Laguna Brava', lat: 15.8260, lng: -91.5730 },
+  { match: 'costa norte', nombre: 'Costa norte del lago', lat: 14.7080, lng: -91.2700 },
+  { match: 'frente a san pedro', nombre: 'Frente a San Pedro', lat: 14.7000, lng: -91.2560 },
+  { match: 'mirador de despegue', nombre: 'Mirador de despegue', lat: 14.7150, lng: -91.1200 },
+  { match: 'volcanes de agua y fuego', nombre: 'Volcanes de Agua y Fuego', lat: 14.4650, lng: -90.7430 },
+];
+
+/** Eventos que ocurren en el destino aunque no lo nombren. */
+const DESTINO_KEYWORDS = ['cumbre', 'meseta', 'vuelo', 'atardecer'];
+
+function norm(text: string): string {
+  return (text || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .replace(/[’']/g, "'")
+    .trim();
+}
+
+function sameCoord(a: { lat: number; lng: number }, b: { lat: number; lng: number }): boolean {
+  return Math.abs(a.lat - b.lat) < 0.0005 && Math.abs(a.lng - b.lng) < 0.0005;
+}
+
+function namesMatch(a: string, b: string): boolean {
+  const x = norm(a);
+  const y = norm(b);
+  if (!x || !y) return false;
+  return x === y || (y.length >= 4 && x.includes(y)) || (x.length >= 4 && y.includes(x));
+}
+
+/**
+ * Une el itinerario con los puntos de salida y el destino: cada fila tiene
+ * hora, nombre y coordenadas, y todas usan el mismo formato visual.
+ */
+export function buildRecorrido(params: {
+  itinerary: ItineraryDay[];
+  pickups: PickupPoint[];
+  destino: { nombre: string; lat: number; lng: number };
+  paradas?: Array<{ nombre: string; lat: number; lng: number }>;
+}): { dias: RecorridoDia[]; markers: RecorridoMarker[] } {
+  const { itinerary, pickups, destino } = params;
+  const paradas = params.paradas || [];
+  const markers: RecorridoMarker[] = [];
+  const usedPickups = new Set<string>();
+
+  pickups.forEach((p, idx) => {
+    if (sameCoord(p, destino)) return; // punto de encuentro en el mismo destino
+    markers.push({
+      key: `salida:${p.id}`,
+      tipo: 'salida',
+      label: String(idx + 1),
+      nombre: p.nombre,
+      lat: p.lat,
+      lng: p.lng,
+    });
+  });
+  markers.push({
+    key: 'destino',
+    tipo: 'destino',
+    label: '★',
+    nombre: destino.nombre,
+    lat: destino.lat,
+    lng: destino.lng,
+  });
+
+  const markerFor = (nombre: string, lat: number, lng: number): string => {
+    const existing = markers.find((m) => sameCoord(m, { lat, lng }));
+    if (existing) return existing.key;
+    const key = `parada:${markers.length}`;
+    markers.push({ key, tipo: 'parada', label: '', nombre, lat, lng });
+    return key;
+  };
+
+  let last: { lat: number; lng: number; markerKey: string } | null = null;
+  const dias: RecorridoDia[] = itinerary.map((dia) => {
+    const rows: RecorridoStop[] = dia.eventos.map(([hora, lugar, texto], idx) => {
+      const key = `${dia.dia}-${idx}`;
+
+      const pickupIdx = pickups.findIndex(
+        (p) => namesMatch(lugar, p.nombre) && !sameCoord(p, destino),
+      );
+      if (pickupIdx >= 0) {
+        const p = pickups[pickupIdx];
+        const first = !usedPickups.has(p.id);
+        usedPickups.add(p.id);
+        last = { lat: p.lat, lng: p.lng, markerKey: `salida:${p.id}` };
+        return {
+          key,
+          hora,
+          nombre: lugar,
+          texto,
+          tipo: first ? 'salida' : 'parada',
+          numero: first ? pickupIdx + 1 : undefined,
+          lat: p.lat,
+          lng: p.lng,
+          markerKey: `salida:${p.id}`,
+        };
+      }
+
+      const nLugar = norm(lugar);
+      if (namesMatch(lugar, destino.nombre) || DESTINO_KEYWORDS.some((k) => nLugar.startsWith(k))) {
+        last = { lat: destino.lat, lng: destino.lng, markerKey: 'destino' };
+        return {
+          key,
+          hora,
+          nombre: lugar,
+          texto,
+          tipo: 'destino',
+          lat: destino.lat,
+          lng: destino.lng,
+          markerKey: 'destino',
+        };
+      }
+
+      const stop =
+        paradas.find((s) => namesMatch(lugar, s.nombre)) ||
+        LUGARES_CONOCIDOS.find((l) => nLugar.includes(l.match));
+      if (stop) {
+        const markerKey = markerFor(stop.nombre, stop.lat, stop.lng);
+        last = { lat: stop.lat, lng: stop.lng, markerKey };
+        return {
+          key,
+          hora,
+          nombre: lugar,
+          texto,
+          tipo: markerKey === 'destino' ? 'destino' : 'parada',
+          lat: stop.lat,
+          lng: stop.lng,
+          markerKey,
+        };
+      }
+
+      // Actividad sin lugar propio ("Inicio del ascenso", "Regreso"…):
+      // se ubica donde estaba el grupo.
+      const where: { lat: number; lng: number; markerKey: string } = last || {
+        lat: destino.lat,
+        lng: destino.lng,
+        markerKey: 'destino',
+      };
+      return {
+        key,
+        hora,
+        nombre: lugar,
+        texto,
+        tipo: 'parada',
+        lat: where.lat,
+        lng: where.lng,
+        markerKey: where.markerKey,
+      };
+    });
+    return { dia: dia.dia, titulo: dia.titulo, paradas: rows };
+  });
+
+  // Salidas que el itinerario no menciona: se agregan al inicio del primer día
+  const missing = pickups.filter((p) => !usedPickups.has(p.id) && !sameCoord(p, destino));
+  if (missing.length > 0 && dias.length > 0) {
+    const extra: RecorridoStop[] = missing.map((p) => ({
+      key: `extra-${p.id}`,
+      hora: 'Por confirmar',
+      nombre: p.nombre,
+      texto: p.zona,
+      tipo: 'salida',
+      numero: pickups.findIndex((x) => x.id === p.id) + 1,
+      lat: p.lat,
+      lng: p.lng,
+      markerKey: `salida:${p.id}`,
+    }));
+    dias[0].paradas = [...extra, ...dias[0].paradas];
+  }
+
+  return { dias, markers };
 }

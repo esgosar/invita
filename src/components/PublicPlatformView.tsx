@@ -6,6 +6,7 @@ import {
   getExperienceElements,
   resolveExperienceHosts,
 } from '../utils/cmsLogic';
+import { HostNameLinks } from './HostNameLinks';
 import { ResilientImage } from './ResilientImage';
 import { SocialLinksRow } from './SocialLinksRow';
 import '../styles/publicSite.css';
@@ -312,8 +313,6 @@ export const PublicPlatformView: React.FC<PublicPlatformViewProps> = ({
   const renderProductCard = (exp: Experience) => {
     const assigned = resolveExperienceHosts(exp, hosts);
     const elInfo = ELEMENT_BY_CMS[exp.elemento] || ELEMENT_BY_CMS.Fuego;
-    const hostNames =
-      assigned.length > 0 ? assigned.map((h) => h.nombre).join(' + ') : 'INVITÁ';
     const hasPioneer = assigned.some((h) => h.insignia === 'Pionero');
     const libres = exp.cuposDisponibles;
     const ratingVal = exp.rating ?? assigned[0]?.rating ?? 4.9;
@@ -355,7 +354,7 @@ export const PublicPlatformView: React.FC<PublicPlatformViewProps> = ({
           <span className="prod-lugar">{exp.lugar || exp.destino}</span>
           <h3>{exp.titulo}</h3>
           <span className="prod-meta">
-            {exp.duracion} · con {hostNames}
+            {exp.duracion} · con <HostNameLinks hosts={assigned} />
           </span>
           <span className="prod-els">
             <span style={{ '--c': elInfo.color } as React.CSSProperties}>

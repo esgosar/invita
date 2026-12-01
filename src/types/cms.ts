@@ -48,6 +48,8 @@ export interface DeparturePoint {
   nombre: string;
   lat: number;
   lng: number;
+  /** Hora de salida desde este punto, "HH:MM" en 24 h. */
+  hora?: string;
 }
 
 export interface Experience {
@@ -64,6 +66,10 @@ export interface Experience {
   incluyeTransporte?: boolean;
   /** Puntos de salida en el orden en que se recorren. */
   puntosSalida?: DeparturePoint[];
+  /** Hora de llegada al destino (o de inicio si no hay transporte), "HH:MM". */
+  horaDestino?: string;
+  /** Hora en que termina la experiencia, "HH:MM". */
+  horaFin?: string;
   precioGTQ: number;
   fechaSalida: string;
   duracion: string;

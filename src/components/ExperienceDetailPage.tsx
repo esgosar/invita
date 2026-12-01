@@ -10,12 +10,14 @@ import {
 } from '../utils/cmsLogic';
 import {
   buildExperienceDetailViewModel,
+  buildRecorrido,
   ELEMENT_PROTOCOLS,
   generateUpcomingDates,
   PICKUP_POINTS,
   SAMPLE_REVIEWS,
 } from '../utils/experienceDetails';
 import { HostSellos } from './HostSellos';
+import { HostNameLinks } from './HostNameLinks';
 import { ResilientImage } from './ResilientImage';
 import { SocialLinksRow } from './SocialLinksRow';
 import { CheckoutModal } from './CheckoutModal';
@@ -175,6 +177,20 @@ export const ExperienceDetailPage: React.FC<ExperienceDetailPageProps> = ({
       .filter((p): p is NonNullable<typeof p> => Boolean(p));
   }, [detailModel, activeModality]);
 
+  const recorrido = useMemo(() => {
+    if (!detailModel || !activeModality) return null;
+    const itinerary =
+      detailModel.itinerarios[activeModality.id] ||
+      Object.values(detailModel.itinerarios)[0] ||
+      [];
+    return buildRecorrido({
+      itinerary,
+      pickups: activePickupPoints,
+      destino: detailModel.destinoCoord,
+      paradas: detailModel.paradas,
+    });
+  }, [detailModel, activeModality, activePickupPoints]);
+
   const activePickup = useMemo(() => {
     if (!activeModality) return activePickupPoints[0] || null;
     return (
@@ -247,54 +263,56 @@ export const ExperienceDetailPage: React.FC<ExperienceDetailPageProps> = ({
         iconAnchor: [15, 15],
       });
 
-    const routeCoords: Array<[number, number]> =
-      detailModel.ruta || [
-        ...activePickupPoints.map((p): [number, number] => [p.lat, p.lng]),
-        [detailModel.destinoCoord.lat, detailModel.destinoCoord.lng],
-      ];
+    if (!recorrido) return;
 
-    L.polyline(routeCoords, {
-      color: '#0F172A',
-      weight: 3,
-      opacity: 0.55,
-      dashArray: '6 8',
-    }).addTo(layer);
+    // Línea del recorrido en el orden del itinerario
+    const routeCoords: Array<[number, number]> = [];
+    for (const dia of recorrido.dias) {
+      for (const stop of dia.paradas) {
+        const prev = routeCoords[routeCoords.length - 1];
+        if (!prev || prev[0] !== stop.lat || prev[1] !== stop.lng) {
+          routeCoords.push([stop.lat, stop.lng]);
+        }
+      }
+    }
+    if (routeCoords.length > 1) {
+      L.polyline(routeCoords, {
+        color: '#0F172A',
+        weight: 3,
+        opacity: 0.55,
+        dashArray: '6 8',
+      }).addTo(layer);
+    }
 
-    activePickupPoints.forEach((p, idx) => {
-      const priceVal = activeModality.precios[p.id] ?? activeExperience?.precioGTQ ?? 0;
-      const marker = L.marker([p.lat, p.lng], {
-        icon: createPinIcon('pin-salida', String(idx + 1)),
+    const allStops = recorrido.dias.flatMap((d) => d.paradas);
+    recorrido.markers.forEach((m) => {
+      const cls =
+        m.tipo === 'salida' ? 'pin-salida' : m.tipo === 'destino' ? 'pin-destino' : 'pin-parada';
+      const horas = allStops
+        .filter((st) => st.markerKey === m.key)
+        .map((st) => `${st.hora} · ${st.nombre}`);
+      const tipoLabel =
+        m.tipo === 'salida' ? `Salida ${m.label}` : m.tipo === 'destino' ? 'Destino' : 'Parada';
+      const escape = (t: string) =>
+        t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c] || c);
+      const marker = L.marker([m.lat, m.lng], {
+        icon: createPinIcon(cls, m.label),
+        zIndexOffset: m.tipo === 'parada' ? 0 : 500,
       })
         .bindPopup(
-          `<b>${p.nombre}</b><br/>${p.zona}<br/><small>Desde ${formatGTQ(priceVal)}</small>`,
+          `<b>${escape(m.nombre)}</b><br/><small>${tipoLabel}</small>` +
+            (horas.length > 0 ? `<br/>${horas.slice(0, 4).map(escape).join('<br/>')}` : ''),
         )
         .addTo(layer);
-      markersRef.current[p.id] = marker;
+      markersRef.current[m.key] = marker;
+      if (m.key.startsWith('salida:')) markersRef.current[m.key.slice(7)] = marker;
     });
 
-    (detailModel.paradas || []).forEach((stop) => {
-      L.marker([stop.lat, stop.lng], {
-        icon: createPinIcon('pin-parada'),
-      })
-        .bindPopup(`<b>${stop.nombre}</b>`)
-        .addTo(layer);
-    });
-
-    markersRef.current.__destino = L.marker(
-      [detailModel.destinoCoord.lat, detailModel.destinoCoord.lng],
-      { icon: createPinIcon('pin-destino', '★') },
-    )
-      .bindPopup(`<b>${detailModel.destinoCoord.nombre}</b><br/><small>Destino</small>`)
-      .addTo(layer);
-
-    const boundsCoords: Array<[number, number]> = [
-      ...routeCoords,
-      [detailModel.destinoCoord.lat, detailModel.destinoCoord.lng],
-    ];
+    const boundsCoords: Array<[number, number]> = recorrido.markers.map((m) => [m.lat, m.lng]);
     if (boundsCoords.length > 0) {
-      map.fitBounds(L.latLngBounds(boundsCoords), { padding: [36, 36] });
+      map.fitBounds(L.latLngBounds(boundsCoords), { padding: [36, 36], maxZoom: 14 });
     }
-  }, [detailModel, activeModality, activePickupPoints, activeExperience?.precioGTQ]);
+  }, [detailModel, activeModality, recorrido]);
 
   useEffect(() => {
     return () => {
@@ -331,10 +349,6 @@ export const ExperienceDetailPage: React.FC<ExperienceDetailPageProps> = ({
   ).join(', ');
   const elMeta =
     ELEMENT_PROTOCOLS[activeExperience.elemento] || ELEMENT_PROTOCOLS.Fuego;
-  const hostNames =
-    confirmedHosts.length > 0
-      ? confirmedHosts.map((h) => h.nombre).join(' + ')
-      : 'INVITÁ';
   const leadHost = confirmedHosts[0];
   const ratingVal = activeExperience.rating ?? leadHost?.rating ?? 4.9;
   const reviewsCount = activeExperience.resenas ?? 124;
@@ -348,10 +362,6 @@ export const ExperienceDetailPage: React.FC<ExperienceDetailPageProps> = ({
     Object.values(activeModality.precios)[0] ??
     activeExperience.precioGTQ;
 
-  const activeItinerary =
-    detailModel.itinerarios[activeModality.id] ||
-    Object.values(detailModel.itinerarios)[0] ||
-    [];
 
   const relatedExperiences = allExperiences
     .filter((o) => o.id !== activeExperience.id)
@@ -504,7 +514,7 @@ export const ExperienceDetailPage: React.FC<ExperienceDetailPageProps> = ({
             <span>{activeExperience.lugar || activeExperience.destino}</span>
             <span>·</span>
             <span>
-              con <b>{hostNames}</b>{' '}
+              con <HostNameLinks hosts={confirmedHosts} bold />{' '}
               {leadHost && <HostSellos host={leadHost} />}
             </span>
           </div>
@@ -737,90 +747,55 @@ export const ExperienceDetailPage: React.FC<ExperienceDetailPageProps> = ({
             <section className="det-sec">
               <h2>Itinerario y mapa</h2>
               <div className="itin-grid">
-                <ol className="itin">
-                  <li className="itin-dia">
-                    <span className="itin-dia-tit">Punto de encuentro y recorrido</span>
-                    <ol>
-                      <li>
-                        <time>{activePickupPoints.length > 1 ? 'Salidas' : 'Salida'}</time>
-                        <div>
-                          <ul className="itin-puntos">
-                            {activePickupPoints.map((p, idx) => (
-                              <li key={p.id}>
-                                <span className="pin pin-salida">{idx + 1}</span>
-                                <div className="itin-punto-info">
-                                  <b>{p.nombre}</b>
-                                  <small>{p.zona}</small>
-                                  <span className="itin-punto-acciones">
-                                    <span className="punto-precio">
-                                      {formatGTQ(activeModality.precios[p.id] ?? currentUnitPrice)}
-                                    </span>
-                                    <button type="button" onClick={() => focusMapPoint(p.id)}>
-                                      Ver en el mapa
-                                    </button>
-                                  </span>
-                                </div>
-                              </li>
-                            ))}
-                          </ul>
-                        </div>
-                      </li>
-                      <li>
-                        <time>Destino</time>
-                        <div>
-                          <ul className="itin-puntos">
-                            <li>
-                              <span className="pin pin-destino">★</span>
-                              <div className="itin-punto-info">
-                                <b>{detailModel.destinoCoord.nombre}</b>
-                                <small>
-                                  {activeExperience.duracion}
-                                  {detailModel.datos.caminata
-                                    ? ` · ${detailModel.datos.caminata}`
-                                    : ''}
-                                </small>
-                                <span className="itin-punto-acciones">
-                                  <button type="button" onClick={() => focusMapPoint('__destino')}>
-                                    Ver en el mapa
-                                  </button>
-                                </span>
-                              </div>
-                            </li>
-                          </ul>
-                        </div>
-                      </li>
-                      {activeItinerary.length === 1 &&
-                        activeItinerary[0].eventos.map(([hora, lugar, texto], idx) => (
-                          <li key={`${hora}-${lugar}-${idx}`}>
-                            <time>{hora}</time>
-                            <div>
-                              <b>{lugar}</b>
-                              <p>{texto}</p>
+                <div className="rec">
+                  {(recorrido?.dias || []).map((dia) => (
+                    <section key={dia.dia} className="rec-dia">
+                      <h3 className="rec-dia-tit">
+                        {(recorrido?.dias.length || 0) > 1 ? `Día ${dia.dia} · ` : ''}
+                        {dia.titulo}
+                      </h3>
+                      <ol className="rec-lista">
+                        {dia.paradas.map((stop) => (
+                          <li key={stop.key} className={`rec-fila rec-${stop.tipo}`}>
+                            <time>{stop.hora}</time>
+                            <span
+                              className={`pin ${
+                                stop.tipo === 'salida'
+                                  ? 'pin-salida'
+                                  : stop.tipo === 'destino'
+                                    ? 'pin-destino'
+                                    : 'pin-parada'
+                              }`}
+                              aria-hidden="true"
+                            >
+                              {stop.tipo === 'salida'
+                                ? stop.numero
+                                : stop.tipo === 'destino'
+                                  ? '★'
+                                  : ''}
+                            </span>
+                            <div className="rec-info">
+                              <b>{stop.nombre}</b>
+                              {stop.texto && <p>{stop.texto}</p>}
                             </div>
+                            <button
+                              type="button"
+                              className="rec-mapa"
+                              onClick={() => focusMapPoint(stop.markerKey)}
+                              aria-label={`Ver ${stop.nombre} en el mapa`}
+                              title="Ver en el mapa"
+                            >
+                              <svg viewBox="0 0 24 24" aria-hidden="true">
+                                <path d="M9 4 3 6.5v13.5L9 17.5l6 2.5 6-2.5V4l-6 2.5L9 4z" />
+                                <path d="M9 4v13.5M15 6.5V20" />
+                              </svg>
+                            </button>
                           </li>
                         ))}
-                    </ol>
-                  </li>
-                  {activeItinerary.length > 1 &&
-                    activeItinerary.map((dia) => (
-                      <li key={dia.dia} className="itin-dia">
-                        <span className="itin-dia-tit">
-                          Día {dia.dia} · {dia.titulo}
-                        </span>
-                        <ol>
-                          {dia.eventos.map(([hora, lugar, texto], idx) => (
-                            <li key={`${hora}-${lugar}-${idx}`}>
-                              <time>{hora}</time>
-                              <div>
-                                <b>{lugar}</b>
-                                <p>{texto}</p>
-                              </div>
-                            </li>
-                          ))}
-                        </ol>
-                      </li>
-                    ))}
-                </ol>
+                      </ol>
+                    </section>
+                  ))}
+                </div>
 
                 <div className="mapa-caja">
                   <div
@@ -1183,20 +1158,17 @@ export const ExperienceDetailPage: React.FC<ExperienceDetailPageProps> = ({
             <div className="pista pista-4">
               {relatedExperiences.map((rel) => {
                 const relHosts = resolveExperienceHosts(rel, hosts);
-                const relHostNames =
-                  relHosts.length > 0
-                    ? relHosts.map((h) => h.nombre).join(' + ')
-                    : 'INVITÁ';
                 return (
-                  <a
-                    key={rel.id}
-                    className="prod"
-                    href={`/experiencia?id=${encodeURIComponent(rel.id)}`}
-                    onClick={(e) => {
-                      e.preventDefault();
-                      onSelectExperience(rel);
-                    }}
-                  >
+                  <article key={rel.id} className="prod">
+                    <a
+                      className="prod-boton"
+                      href={`/experiencia?id=${encodeURIComponent(rel.id)}`}
+                      aria-label={`Ver ${rel.titulo}`}
+                      onClick={(e) => {
+                        e.preventDefault();
+                        onSelectExperience(rel);
+                      }}
+                    />
                     <figure>
                       <ResilientImage src={rel.imagenPrincipal} alt={rel.titulo} />
                     </figure>
@@ -1204,7 +1176,7 @@ export const ExperienceDetailPage: React.FC<ExperienceDetailPageProps> = ({
                       <span className="prod-lugar">{rel.lugar || rel.destino}</span>
                       <h3>{rel.titulo}</h3>
                       <span className="prod-meta">
-                        {rel.duracion} · con {relHostNames}
+                        {rel.duracion} · con <HostNameLinks hosts={relHosts} />
                       </span>
                       <div className="prod-pie">
                         <span className="prod-rating">
@@ -1216,7 +1188,7 @@ export const ExperienceDetailPage: React.FC<ExperienceDetailPageProps> = ({
                         </span>
                       </div>
                     </div>
-                  </a>
+                  </article>
                 );
               })}
             </div>

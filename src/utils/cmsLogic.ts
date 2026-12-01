@@ -576,7 +576,14 @@ export function validateExperienceInput(
     const puntos = Array.isArray(input.puntosSalida) ? input.puntosSalida : [];
     if (puntos.length === 0) {
       errors.puntosSalida = 'Agregá al menos un punto de salida del transporte.';
+    } else if (puntos.some((p) => !p.hora)) {
+      errors.puntosSalida = 'Indicá a qué hora sale de cada punto de salida.';
     }
+  }
+  if (!input.horaDestino) {
+    errors.horaDestino = input.incluyeTransporte
+      ? 'Indicá a qué hora llegan al destino.'
+      : 'Indicá a qué hora empieza en el destino.';
   }
   const precio = Number(input.precioGTQ);
   if (Number.isNaN(precio) || precio <= 0) {

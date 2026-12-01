@@ -21,6 +21,7 @@ export const DeparturePointsEditor: React.FC<DeparturePointsEditorProps> = ({
   error,
 }) => {
   const [candidate, setCandidate] = useState<PickedPlace | null>(null);
+  const [candidateHora, setCandidateHora] = useState('');
 
   const markers = useMemo<MapMarker[]>(() => {
     const list: MapMarker[] = points.map((p, idx) => ({
@@ -54,15 +55,25 @@ export const DeparturePointsEditor: React.FC<DeparturePointsEditorProps> = ({
   const addCandidate = () => {
     if (!candidate) return;
     const nombre = candidate.nombre.trim() || `Punto de salida ${points.length + 1}`;
-    onChange([...points, { id: newId(), nombre, lat: candidate.lat, lng: candidate.lng }]);
+    onChange([
+      ...points,
+      {
+        id: newId(),
+        nombre,
+        lat: candidate.lat,
+        lng: candidate.lng,
+        hora: candidateHora || undefined,
+      },
+    ]);
     setCandidate(null);
+    setCandidateHora('');
   };
 
   return (
     <div className="space-y-3">
       <p className="text-[11px] text-[#64748B]">
-        Agregalos en el orden en que pasará el transporte: el primero que agregues será la
-        parada&nbsp;1.
+        Agregalos en el orden en que pasará el transporte (el primero será la salida&nbsp;1)
+        e indicá a qué hora sale de cada uno.
       </p>
 
       {points.length > 0 && (
@@ -87,6 +98,22 @@ export const DeparturePointsEditor: React.FC<DeparturePointsEditorProps> = ({
                 }
                 aria-label={`Nombre del punto de salida ${idx + 1}`}
                 className="flex-1 min-w-0 h-8 px-2 rounded-md border border-transparent hover:border-[#E5E3DC] focus:border-[#0F291E] text-sm focus:outline-none"
+              />
+              <input
+                type="time"
+                value={p.hora || ''}
+                onChange={(e) =>
+                  onChange(
+                    points.map((pt) =>
+                      pt.id === p.id ? { ...pt, hora: e.target.value || undefined } : pt,
+                    ),
+                  )
+                }
+                aria-label={`Hora de salida del punto ${idx + 1}`}
+                title="¿A qué hora sale de aquí?"
+                className={`w-[124px] shrink-0 h-8 px-2 rounded-md border text-sm tabular-nums focus:outline-none focus:border-[#0F291E] ${
+                  p.hora ? 'border-[#E5E3DC]' : 'border-[#F59E0B] bg-[#FFFBEB]'
+                }`}
               />
               <button
                 type="button"
@@ -120,6 +147,14 @@ export const DeparturePointsEditor: React.FC<DeparturePointsEditorProps> = ({
             onChange={(e) => setCandidate({ ...candidate, nombre: e.target.value })}
             aria-label="Nombre del nuevo punto de salida"
             className="flex-1 min-w-0 h-9 px-2.5 rounded-md border border-[#FED7AA] bg-white text-sm focus:outline-none focus:border-[#EA580C]"
+          />
+          <input
+            type="time"
+            value={candidateHora}
+            onChange={(e) => setCandidateHora(e.target.value)}
+            aria-label="Hora de salida del nuevo punto"
+            title="¿A qué hora sale de aquí?"
+            className="w-[124px] shrink-0 h-9 px-2 rounded-md border border-[#FED7AA] bg-white text-sm tabular-nums focus:outline-none focus:border-[#EA580C]"
           />
           <div className="flex gap-2">
             <button
