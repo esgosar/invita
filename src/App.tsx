@@ -9,6 +9,7 @@ import type {
 import {
   buildCmsPath,
   buildExperiencePath,
+  buildHostPath,
   buildPublicSearchPath,
   parseAppRoute,
   type AppRoute,
@@ -20,6 +21,7 @@ import {
 } from './utils/cmsLogic';
 import { TopNavbar } from './components/TopNavbar';
 import { PublicPlatformView } from './components/PublicPlatformView';
+import { HostPublicPage } from './components/HostPublicPage';
 import { ExperienceDetailPage } from './components/ExperienceDetailPage';
 import { ExperiencesCmsModule } from './components/ExperiencesCmsModule';
 import { HostsCmsModule } from './components/HostsCmsModule';
@@ -198,6 +200,9 @@ export function App() {
         session?.role === 'host'
           ? `INVITÁ · ${session.label}`
           : 'INVITÁ · Gestión Privada';
+    } else if (route.mode === 'host') {
+      const h = hosts.find((x) => x.id === route.id);
+      document.title = h ? `${h.nombre} — Anfitrión en INVITÁ` : 'Anfitrión — INVITÁ';
     } else if (route.mode === 'experience') {
       document.title = activeDetailExperience
         ? `${activeDetailExperience.titulo} — INVITÁ`
@@ -217,7 +222,7 @@ export function App() {
     } else if (robotsMeta) {
       robotsMeta.remove();
     }
-  }, [isCms, session, route.mode, activeDetailExperience]);
+  }, [isCms, session, route, activeDetailExperience, hosts]);
 
   const isHostSession = session?.role === 'host' && Boolean(session.hostId);
   const scopedHost = useMemo<Host | null>(() => {
@@ -600,7 +605,18 @@ export function App() {
               experiences={experiences}
               initialQuery={route.query || ''}
               onSelectExperience={(exp) => navigate(buildExperiencePath(exp.id))}
+              onSelectHost={(host) => navigate(buildHostPath(host.id))}
               onRequestAdminAccess={openAdminAccessModal}
+            />
+          )}
+
+          {!isCms && route.mode === 'host' && (
+            <HostPublicPage
+              host={hosts.find((h) => h.id === route.id) || null}
+              hosts={hosts}
+              experiences={experiences}
+              onNavigateHome={() => navigate(buildPublicSearchPath(''))}
+              onSelectExperience={(exp) => navigate(buildExperiencePath(exp.id))}
             />
           )}
 
@@ -614,6 +630,7 @@ export function App() {
                 navigate(buildPublicSearchPath(searchQuery || ''))
               }
               onSelectExperience={(exp) => navigate(buildExperiencePath(exp.id))}
+              onSelectHost={(host) => navigate(buildHostPath(host.id))}
               onRequestAdminAccess={openAdminAccessModal}
               onReservationConfirmed={handleReservationConfirmed}
             />

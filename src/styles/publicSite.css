@@ -800,15 +800,16 @@ body.invita-public-body {
 }
 
 .invita-public .anf .anf-fig-logo {
-  background: #000;
-  display: grid;
-  place-items: center;
+  background: #fff;
+  box-shadow: inset 0 0 0 1px var(--linea);
 }
 
+/* Los logos se muestran completos, sin recortes ni fondo negro */
 .invita-public .anf .anf-fig-logo img {
-  width: 70%;
-  height: auto;
+  width: 100%;
+  height: 100%;
   object-fit: contain;
+  object-position: center;
 }
 
 .invita-public .anf b {
@@ -1856,7 +1857,12 @@ body.invita-public-body {
 }
 
 .invita-public .anf-avatar-logo {
-  background: #000;
+  background: #fff;
+  box-shadow: inset 0 0 0 1px var(--linea);
+}
+
+.invita-public .anf-avatar-logo img {
+  object-fit: contain;
 }
 
 .invita-public .anf-avatar img {
@@ -3104,4 +3110,209 @@ body.invita-public-body {
   text-decoration: underline;
   text-underline-offset: 3px;
   white-space: nowrap;
+}
+
+/* Sellos de verificación coherentes con el estado */
+.invita-public .sello-pendiente {
+  background: #FEF3C7;
+  color: #92400E;
+}
+
+.invita-public .sello-inactivo {
+  background: #E2E8F0;
+  color: #475569;
+}
+
+/* Enlaces al perfil del anfitrión */
+.invita-public .anf-enlace {
+  display: grid;
+  gap: 6px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.invita-public .anf-enlace:hover b,
+.invita-public .anf-nombre:hover b {
+  color: var(--terracota-osc);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.invita-public .anf-enlace:hover figure img {
+  transform: scale(1.03);
+}
+
+.invita-public .anf figure img {
+  transition: transform .25s ease;
+}
+
+.invita-public .anf-nombre {
+  color: inherit;
+  text-decoration: none;
+}
+
+.invita-public a.anf-avatar {
+  text-decoration: none;
+}
+
+.invita-public .anf-ver-todas {
+  margin-top: 12px;
+}
+
+.invita-public .anf-ver-todas a {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--terracota-osc);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* Página pública del anfitrión */
+.invita-public .anfp {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 96px 20px 64px;
+}
+
+.invita-public .anfp-migas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--suave);
+  margin-bottom: 20px;
+}
+
+.invita-public .anfp-migas a {
+  color: inherit;
+}
+
+.invita-public .anfp-perfil {
+  display: grid;
+  grid-template-columns: 168px 1fr;
+  gap: 28px;
+  align-items: start;
+  padding: 28px;
+  border-radius: var(--r-lg);
+  box-shadow: inset 0 0 0 1px var(--linea);
+  background: #fff;
+}
+
+.invita-public .anfp-foto {
+  width: 168px;
+  height: 168px;
+  border-radius: 24px;
+  overflow: hidden;
+  background: var(--superficie-2);
+  display: block;
+}
+
+.invita-public .anfp-foto img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 25%;
+}
+
+.invita-public .anfp-foto-logo {
+  background: #fff;
+  box-shadow: inset 0 0 0 1px var(--linea);
+}
+
+.invita-public .anfp-foto-logo img {
+  object-fit: contain;
+  object-position: center;
+}
+
+.invita-public .anfp-tipo {
+  font-size: 12.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .06em;
+  color: var(--suave);
+}
+
+.invita-public .anfp-datos h1 {
+  margin: 4px 0 8px;
+  font-size: clamp(26px, 4vw, 36px);
+  line-height: 1.1;
+}
+
+.invita-public .anfp-sellos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.invita-public .anfp-esp {
+  margin: 12px 0 0;
+  font-weight: 700;
+  color: #0F766E;
+  font-size: 14.5px;
+}
+
+.invita-public .anfp-bio {
+  margin: 8px 0 0;
+  font-size: 15px;
+  color: #334155;
+  max-width: 70ch;
+}
+
+.invita-public .anfp-num {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 32px;
+  margin: 18px 0 14px;
+  padding-top: 16px;
+  border-top: 1px solid var(--linea);
+}
+
+.invita-public .anfp-num b {
+  display: block;
+  font-size: 17px;
+}
+
+.invita-public .anfp-num small {
+  font-size: 12.5px;
+  color: var(--suave);
+}
+
+.invita-public .anfp-exps {
+  margin-top: 40px;
+}
+
+.invita-public .anfp-exps h2 {
+  font-size: 24px;
+  margin: 0 0 18px;
+}
+
+.invita-public .anfp-exps h2 small {
+  font-size: 16px;
+  color: var(--suave);
+  font-weight: 600;
+}
+
+.invita-public .anfp-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  gap: 20px;
+}
+
+.invita-public .anfp-vacio {
+  color: var(--suave);
+}
+
+@media (max-width: 720px) {
+  .invita-public .anfp {
+    padding-top: 84px;
+  }
+  .invita-public .anfp-perfil {
+    grid-template-columns: 1fr;
+    padding: 20px;
+    gap: 16px;
+  }
+  .invita-public .anfp-foto {
+    width: 112px;
+    height: 112px;
+  }
 }

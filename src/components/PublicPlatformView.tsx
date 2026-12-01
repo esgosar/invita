@@ -15,6 +15,7 @@ interface PublicPlatformViewProps {
   experiences: Experience[];
   initialQuery?: string;
   onSelectExperience: (experience: Experience) => void;
+  onSelectHost?: (host: Host) => void;
   onRequestAdminAccess: () => void;
 }
 
@@ -157,6 +158,7 @@ export const PublicPlatformView: React.FC<PublicPlatformViewProps> = ({
   experiences,
   initialQuery = '',
   onSelectExperience,
+  onSelectHost,
   onRequestAdminAccess,
 }) => {
   const [heroQuery, setHeroQuery] = useState(initialQuery);
@@ -719,15 +721,26 @@ export const PublicPlatformView: React.FC<PublicPlatformViewProps> = ({
                 const isAgency = host.tipo === 'Agencia';
                 return (
                   <article key={host.id} className="anf">
-                    <figure className={isAgency ? 'anf-fig-logo' : undefined}>
-                      <ResilientImage
-                        src={host.fotoUrl}
-                        alt={isAgency ? `Logo de ${host.nombre}` : host.nombre}
-                        variant="avatar"
-                        isLogo={isAgency}
-                      />
-                    </figure>
-                    <b>{host.nombre}</b>
+                    <a
+                      href={`/anfitrion?id=${encodeURIComponent(host.id)}`}
+                      className="anf-enlace"
+                      onClick={(e) => {
+                        if (!onSelectHost) return;
+                        e.preventDefault();
+                        onSelectHost(host);
+                      }}
+                      aria-label={`Ver experiencias de ${host.nombre}`}
+                    >
+                      <figure className={isAgency ? 'anf-fig-logo' : undefined}>
+                        <ResilientImage
+                          src={host.fotoUrl}
+                          alt={isAgency ? `Logo de ${host.nombre}` : host.nombre}
+                          variant="avatar"
+                          isLogo={isAgency}
+                        />
+                      </figure>
+                      <b>{host.nombre}</b>
+                    </a>
                     <small>
                       <span className={`sello ${getSelloClass(host.insignia)}`}>
                         {host.insignia}

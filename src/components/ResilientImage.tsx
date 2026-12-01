@@ -43,7 +43,7 @@ export const ResilientImage: React.FC<ResilientImageProps> = ({
       alt={alt}
       referrerPolicy="no-referrer"
       onError={() => setFailed(true)}
-      className={`${isLogo ? 'object-contain bg-[#111815] p-2' : 'object-cover'} ${className}`}
+      className={`${isLogo ? 'object-contain bg-white' : 'object-cover'} ${className}`}
     />
   );
 };

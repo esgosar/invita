@@ -3,6 +3,7 @@ export type CmsTab = 'experiences' | 'hosts';
 export type AppRoute =
   | { mode: 'public'; query?: string }
   | { mode: 'experience'; id: string }
+  | { mode: 'host'; id: string }
   | { mode: 'cms'; tab: CmsTab };
 
 export const DEFAULT_CMS_SECRET_PATH = 'estudio-invita-gt';
@@ -71,6 +72,13 @@ export function parseAppRoute(
       return { mode: 'cms', tab: 'experiences' };
     }
 
+    if (cleanPath === '/anfitrion') {
+      return {
+        mode: 'host',
+        id: (params.get('id') || '').trim(),
+      };
+    }
+
     if (cleanPath === '/experiencia' || cleanPath === '/experiencia.html') {
       return {
         mode: 'experience',
@@ -97,6 +105,10 @@ export function buildCmsPath(
 export function buildExperiencePath(experienceId: string): string {
   const cleanId = experienceId.trim();
   return `/experiencia?id=${encodeURIComponent(cleanId)}`;
+}
+
+export function buildHostPath(hostId: string): string {
+  return `/anfitrion?id=${encodeURIComponent(hostId.trim())}`;
 }
 
 export function buildPublicSearchPath(query: string): string {

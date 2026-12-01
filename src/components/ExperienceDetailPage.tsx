@@ -15,6 +15,7 @@ import {
   PICKUP_POINTS,
   SAMPLE_REVIEWS,
 } from '../utils/experienceDetails';
+import { HostSellos } from './HostSellos';
 import { ResilientImage } from './ResilientImage';
 import { SocialLinksRow } from './SocialLinksRow';
 import { CheckoutModal } from './CheckoutModal';
@@ -27,6 +28,7 @@ interface ExperienceDetailPageProps {
   isAuthenticatedCms: boolean;
   onNavigateHome: (searchQuery?: string) => void;
   onSelectExperience: (exp: Experience) => void;
+  onSelectHost?: (host: Host) => void;
   onRequestAdminAccess: () => void;
   onReservationConfirmed: (expId: string, personas: number) => Promise<void>;
 }
@@ -72,12 +74,6 @@ const ELEMENT_ICON_SVG: Record<ElementType, React.ReactNode> = {
   ),
 };
 
-function getSelloClass(insignia: Host['insignia']): string {
-  if (insignia === 'Pionero') return 'sello-pionero';
-  if (insignia === 'Élite') return 'sello-elite';
-  return 'sello-verde';
-}
-
 export const ExperienceDetailPage: React.FC<ExperienceDetailPageProps> = ({
   experience,
   allExperiences,
@@ -85,6 +81,7 @@ export const ExperienceDetailPage: React.FC<ExperienceDetailPageProps> = ({
   isAuthenticatedCms,
   onNavigateHome,
   onSelectExperience,
+  onSelectHost,
   onRequestAdminAccess,
   onReservationConfirmed,
 }) => {
@@ -508,11 +505,7 @@ export const ExperienceDetailPage: React.FC<ExperienceDetailPageProps> = ({
             <span>·</span>
             <span>
               con <b>{hostNames}</b>{' '}
-              {leadHost && (
-                <span className={`sello ${getSelloClass(leadHost.insignia)}`}>
-                  {leadHost.insignia}
-                </span>
-              )}
+              {leadHost && <HostSellos host={leadHost} />}
             </span>
           </div>
         </header>
@@ -693,7 +686,13 @@ export const ExperienceDetailPage: React.FC<ExperienceDetailPageProps> = ({
             <section className="det-sec">
               <h2>Lo más destacado</h2>
               <ul className="lista-check">
-                {detailModel.destacados.map((item, idx) => (
+                {detailModel.destacados
+                  .filter(
+                    (item) =>
+                      !/verificad/i.test(item) ||
+                      confirmedHosts.every((h) => h.estado === 'Activo'),
+                  )
+                  .map((item, idx) => (
                   <li key={`${item}-${idx}`}>{item}</li>
                 ))}
               </ul>
@@ -904,8 +903,15 @@ export const ExperienceDetailPage: React.FC<ExperienceDetailPageProps> = ({
                 {confirmedHosts.map((host) => (
                   <div key={host.id} className="anfitrion">
                     <div className="anf-top">
-                      <span
+                      <a
+                        href={`/anfitrion?id=${encodeURIComponent(host.id)}`}
                         className={`anf-avatar${host.tipo === 'Agencia' ? ' anf-avatar-logo' : ''}`}
+                        onClick={(e) => {
+                          if (!onSelectHost) return;
+                          e.preventDefault();
+                          onSelectHost(host);
+                        }}
+                        aria-label={`Ver todas las experiencias de ${host.nombre}`}
                       >
                         <ResilientImage
                           src={host.fotoUrl}
@@ -913,14 +919,21 @@ export const ExperienceDetailPage: React.FC<ExperienceDetailPageProps> = ({
                           variant="avatar"
                           isLogo={host.tipo === 'Agencia'}
                         />
-                      </span>
+                      </a>
                       <div>
-                        <b>{host.nombre}</b>
+                        <a
+                          href={`/anfitrion?id=${encodeURIComponent(host.id)}`}
+                          className="anf-nombre"
+                          onClick={(e) => {
+                            if (!onSelectHost) return;
+                            e.preventDefault();
+                            onSelectHost(host);
+                          }}
+                        >
+                          <b>{host.nombre}</b>
+                        </a>
                         <span>
-                          <span className={`sello ${getSelloClass(host.insignia)}`}>
-                            {host.insignia}
-                          </span>
-                          <span className="sello sello-verde">Verificado</span>
+                          <HostSellos host={host} />
                         </span>
                       </div>
                     </div>
@@ -938,10 +951,22 @@ export const ExperienceDetailPage: React.FC<ExperienceDetailPageProps> = ({
                         <b>
                           {allExperiences.filter((e) =>
                             e.anfitrionesIds.includes(host.id),
-                          ).length || 1}
+                          ).length}
                         </b>
                         <small>rutas</small>
                       </div>
+                    </div>
+                    <div className="anf-ver-todas">
+                      <a
+                        href={`/anfitrion?id=${encodeURIComponent(host.id)}`}
+                        onClick={(e) => {
+                          if (!onSelectHost) return;
+                          e.preventDefault();
+                          onSelectHost(host);
+                        }}
+                      >
+                        Ver todas sus experiencias →
+                      </a>
                     </div>
                     <SocialLinksRow host={host} className="mt-3" />
                   </div>
