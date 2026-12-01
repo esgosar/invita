@@ -1,11 +1,15 @@
 import React, { useMemo, useState } from 'react';
 import {
+  Check,
+  Clock,
   Copy,
   Eye,
+  Mail,
   Pencil,
   Plus,
   Search,
   Trash2,
+  X,
 } from 'lucide-react';
 import type { Experience, Host } from '../types/cms';
 import {
@@ -24,22 +28,28 @@ interface ExperiencesCmsModuleProps {
   experiences: Experience[];
   hosts: Host[];
   scopedHost?: Host | null;
+  pendingInvitations?: Experience[];
   onCreateExperience: () => void;
   onEditExperience: (exp: Experience) => void;
   onDuplicateExperience: (exp: Experience) => Promise<void>;
   onDeleteExperience: (exp: Experience) => Promise<void>;
   onPreviewExperience: (exp: Experience) => void;
+  onAcceptInvitation?: (exp: Experience) => Promise<void>;
+  onDeclineInvitation?: (exp: Experience) => Promise<void>;
 }
 
 export const ExperiencesCmsModule: React.FC<ExperiencesCmsModuleProps> = ({
   experiences,
   hosts,
   scopedHost = null,
+  pendingInvitations = [],
   onCreateExperience,
   onEditExperience,
   onDuplicateExperience,
   onDeleteExperience,
   onPreviewExperience,
+  onAcceptInvitation,
+  onDeclineInvitation,
 }) => {
   const [query, setQuery] = useState('');
   const [elementFilter, setElementFilter] = useState('Todos');
@@ -48,6 +58,7 @@ export const ExperiencesCmsModule: React.FC<ExperiencesCmsModuleProps> = ({
   const [confirmDeleteExp, setConfirmDeleteExp] = useState<Experience | null>(
     null,
   );
+  const [respondingId, setRespondingId] = useState<string | null>(null);
 
   const destinations = useMemo(
     () => getUniqueDestinations(experiences),
@@ -103,6 +114,113 @@ export const ExperiencesCmsModule: React.FC<ExperiencesCmsModuleProps> = ({
           Nueva experiencia
         </button>
       </div>
+
+      {/* Pending collaboration invitations for scoped host */}
+      {scopedHost && pendingInvitations.length > 0 && (
+        <section
+          aria-label="Invitaciones para colaborar"
+          className="bg-[#FFFBEB] rounded-2xl border border-[#F59E0B]/40 p-5 space-y-3"
+        >
+          <div className="flex items-center justify-between gap-3 flex-wrap">
+            <div className="flex items-center gap-2.5">
+              <div className="w-9 h-9 rounded-xl bg-[#F59E0B]/20 text-[#B45309] flex items-center justify-center shrink-0">
+                <Mail className="w-4 h-4" aria-hidden="true" />
+              </div>
+              <div>
+                <h2 className="text-sm font-extrabold text-[#111815]">
+                  Invitaciones para colaborar ({pendingInvitations.length})
+                </h2>
+                <p className="text-xs text-[#64748B]">
+                  Te invitaron a sumarte como guía o co-anfitrión. Aceptá para unirte al equipo y gestionar esta salida.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {pendingInvitations.map((inv) => {
+              const inviterNames = resolveExperienceHosts(inv, hosts)
+                .map((h) => h.nombre)
+                .join(' + ');
+              const busy = respondingId === inv.id;
+              return (
+                <div
+                  key={inv.id}
+                  className="bg-white rounded-xl border border-[#E5E3DC] p-3.5 flex items-center gap-3 justify-between flex-wrap sm:flex-nowrap"
+                >
+                  <div className="flex items-center gap-3 min-w-0 flex-1">
+                    <div className="w-12 h-12 rounded-lg overflow-hidden bg-[#141917] shrink-0">
+                      <ResilientImage
+                        src={inv.imagenPrincipal}
+                        alt={inv.titulo}
+                        className="w-full h-full"
+                      />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-sm font-bold text-[#111815] truncate">
+                        {inv.titulo}
+                      </p>
+                      <p className="text-xs text-[#64748B] truncate">
+                        Invita: {inviterNames || 'Anfitrión INVITÁ'} · {formatDateShort(inv.fechaSalida)} · {formatGTQ(inv.precioGTQ)}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => onPreviewExperience(inv)}
+                      title="Ver página de la experiencia"
+                      aria-label={`Ver ${inv.titulo}`}
+                      className="px-2.5 py-1.5 rounded-lg border border-[#CBD5E1] text-xs font-semibold text-[#334155] hover:bg-[#F8FAFC]"
+                    >
+                      Ver
+                    </button>
+                    {onDeclineInvitation && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={async () => {
+                          setRespondingId(inv.id);
+                          try {
+                            await onDeclineInvitation(inv);
+                          } finally {
+                            setRespondingId(null);
+                          }
+                        }}
+                        aria-label={`Rechazar invitación de ${inv.titulo}`}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#FECACA] bg-[#FEF2F2] text-xs font-semibold text-[#DC2626] hover:bg-[#FEE2E2] disabled:opacity-50"
+                      >
+                        <X className="w-3.5 h-3.5" aria-hidden="true" />
+                        Rechazar
+                      </button>
+                    )}
+                    {onAcceptInvitation && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={async () => {
+                          setRespondingId(inv.id);
+                          try {
+                            await onAcceptInvitation(inv);
+                          } finally {
+                            setRespondingId(null);
+                          }
+                        }}
+                        aria-label={`Aceptar invitación de ${inv.titulo}`}
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#0F766E] hover:bg-[#115E59] text-white text-xs font-bold disabled:opacity-50"
+                      >
+                        <Check className="w-3.5 h-3.5" aria-hidden="true" />
+                        Aceptar
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       {/* Metrics Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
@@ -267,6 +385,16 @@ export const ExperiencesCmsModule: React.FC<ExperiencesCmsModuleProps> = ({
                           maxVisible={3}
                           size="sm"
                         />
+                        {Array.isArray(exp.invitacionesPendientesIds) &&
+                          exp.invitacionesPendientesIds.length > 0 && (
+                            <span className="inline-flex items-center gap-1 mt-1 text-[11px] font-semibold text-[#B45309]">
+                              <Clock className="w-3 h-3" aria-hidden="true" />
+                              +{exp.invitacionesPendientesIds.length}{' '}
+                              {exp.invitacionesPendientesIds.length === 1
+                                ? 'invitación pendiente'
+                                : 'invitaciones pendientes'}
+                            </span>
+                          )}
                       </td>
 
                       <td className="py-3.5 px-4 whitespace-nowrap tabular-nums">

@@ -8,6 +8,7 @@ import '../styles/publicSite.css';
 interface PublicPlatformViewProps {
   hosts: Host[];
   experiences: Experience[];
+  initialQuery?: string;
   onSelectExperience: (experience: Experience) => void;
   onRequestAdminAccess: () => void;
 }
@@ -149,11 +150,12 @@ function getSelloClass(insignia: Host['insignia']): string {
 export const PublicPlatformView: React.FC<PublicPlatformViewProps> = ({
   hosts,
   experiences,
+  initialQuery = '',
   onSelectExperience,
   onRequestAdminAccess,
 }) => {
-  const [heroQuery, setHeroQuery] = useState('');
-  const [activeSearch, setActiveSearch] = useState('');
+  const [heroQuery, setHeroQuery] = useState(initialQuery);
+  const [activeSearch, setActiveSearch] = useState(initialQuery);
   const [activeTab, setActiveTab] = useState<0 | 1 | 2>(0);
   const [scrolled, setScrolled] = useState(false);
   const [showNavSearch, setShowNavSearch] = useState(false);
@@ -203,6 +205,16 @@ export const PublicPlatformView: React.FC<PublicPlatformViewProps> = ({
       if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
     };
   }, []);
+
+  useEffect(() => {
+    setHeroQuery(initialQuery);
+    setActiveSearch(initialQuery);
+    if (initialQuery.trim()) {
+      window.setTimeout(() => {
+        salidasSectionRef.current?.scrollIntoView({ behavior: 'smooth' });
+      }, 80);
+    }
+  }, [initialQuery]);
 
   const searchIndexMap = useMemo(() => {
     const map = new Map<string, string>();

@@ -440,10 +440,13 @@ export const dataService = {
     const experiences = await this.getExperiences();
 
     const nextHosts = hosts.filter((h) => h.id !== hostId);
-    // Limpieza automática de referencias N:M en experiencias existentes
+    // Limpieza automática de referencias N:M e invitaciones en experiencias existentes
     const nextExperiences = experiences.map((exp) => ({
       ...exp,
       anfitrionesIds: (exp.anfitrionesIds || []).filter((id) => id !== hostId),
+      invitacionesPendientesIds: (exp.invitacionesPendientesIds || []).filter(
+        (id) => id !== hostId,
+      ),
     }));
 
     writeCollection(STORAGE_KEYS.HOSTS, nextHosts);
@@ -467,6 +470,17 @@ export const dataService = {
     const isEdit = Boolean(
       expPayload.id && experiences.some((e) => e.id === expPayload.id),
     );
+    const confirmed = Array.from(
+      new Set(Array.isArray(expPayload.anfitrionesIds) ? expPayload.anfitrionesIds : []),
+    );
+    const confirmedSet = new Set(confirmed);
+    const pending = Array.from(
+      new Set(
+        Array.isArray(expPayload.invitacionesPendientesIds)
+          ? expPayload.invitacionesPendientesIds.filter((id) => !confirmedSet.has(id))
+          : [],
+      ),
+    );
     const saved = {
       ...expPayload,
       id: isEdit ? expPayload.id : generateId('exp'),
@@ -474,9 +488,8 @@ export const dataService = {
       cuposTotales: Number(expPayload.cuposTotales),
       cuposDisponibles: Number(expPayload.cuposDisponibles),
       incluye: Array.isArray(expPayload.incluye) ? expPayload.incluye : [],
-      anfitrionesIds: Array.isArray(expPayload.anfitrionesIds)
-        ? expPayload.anfitrionesIds
-        : [],
+      anfitrionesIds: confirmed,
+      invitacionesPendientesIds: pending,
     };
 
     const nextExperiences = isEdit
@@ -485,6 +498,39 @@ export const dataService = {
 
     writeCollection(STORAGE_KEYS.EXPERIENCES, nextExperiences);
     return resolveAsync(saved);
+  },
+
+  async respondCollaborationInvite(expId, hostId, accept) {
+    const experiences = await this.getExperiences();
+    const nextExperiences = experiences.map((exp) => {
+      if (exp.id !== expId) return exp;
+      const pending = (exp.invitacionesPendientesIds || []).filter((id) => id !== hostId);
+      const confirmed = accept
+        ? Array.from(new Set([...(exp.anfitrionesIds || []), hostId]))
+        : exp.anfitrionesIds || [];
+      return {
+        ...exp,
+        anfitrionesIds: confirmed,
+        invitacionesPendientesIds: pending,
+      };
+    });
+    writeCollection(STORAGE_KEYS.EXPERIENCES, nextExperiences);
+    return resolveAsync(nextExperiences);
+  },
+
+  async reserveExperienceSpots(expId, count) {
+    const experiences = await this.getExperiences();
+    const qty = Math.max(1, Number(count) || 1);
+    const nextExperiences = experiences.map((exp) => {
+      if (exp.id !== expId) return exp;
+      const nextSpots = Math.max(0, (Number(exp.cuposDisponibles) || 0) - qty);
+      return {
+        ...exp,
+        cuposDisponibles: nextSpots,
+      };
+    });
+    writeCollection(STORAGE_KEYS.EXPERIENCES, nextExperiences);
+    return resolveAsync(nextExperiences);
   },
 
   async duplicateExperience(expId) {
@@ -498,6 +544,7 @@ export const dataService = {
       id: generateId('exp'),
       titulo: `${source.titulo} (Nueva salida)`,
       cuposDisponibles: source.cuposTotales,
+      invitacionesPendientesIds: [],
     };
     const nextExperiences = [duplicated, ...experiences];
     writeCollection(STORAGE_KEYS.EXPERIENCES, nextExperiences);

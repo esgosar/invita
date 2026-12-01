@@ -9,11 +9,13 @@ import type {
 import {
   ELEMENT_ORDER,
   INVITA_IMAGE_PRESETS,
+  normalizeCollaborationState,
   validateExperienceInput,
 } from '../utils/cmsLogic';
 import { readAndResizeImageFile } from '../utils/imageUpload';
 import { ExperienceCard } from './ExperienceCard';
 import { MultiHostSelector } from './MultiHostSelector';
+import { SmartNumberInput } from './SmartNumberInput';
 
 interface ExperienceFormModalProps {
   isOpen: boolean;
@@ -38,15 +40,10 @@ const EMPTY_FORM = (): Omit<Experience, 'id'> => ({
   descripcion: '',
   incluye: ['Transporte ida y vuelta', 'Guías certificados'],
   anfitrionesIds: [],
+  invitacionesPendientesIds: [],
   destacada: true,
   idealParaGrupo: true,
 });
-
-const ensureLockedHost = (ids: string[], lockedHostId?: string): string[] => {
-  const unique = Array.from(new Set(ids));
-  if (!lockedHostId) return unique;
-  return unique.includes(lockedHostId) ? unique : [lockedHostId, ...unique];
-};
 
 export const ExperienceFormModal: React.FC<ExperienceFormModalProps> = ({
   isOpen,
@@ -68,13 +65,16 @@ export const ExperienceFormModal: React.FC<ExperienceFormModalProps> = ({
   useEffect(() => {
     if (!isOpen) return;
     if (initialExperience) {
+      const normalized = normalizeCollaborationState(
+        initialExperience.anfitrionesIds,
+        initialExperience.invitacionesPendientesIds || [],
+        lockedHostId,
+      );
       setForm({
         ...initialExperience,
         incluye: [...initialExperience.incluye],
-        anfitrionesIds: ensureLockedHost(
-          initialExperience.anfitrionesIds,
-          lockedHostId,
-        ),
+        anfitrionesIds: normalized.anfitrionesIds,
+        invitacionesPendientesIds: normalized.invitacionesPendientesIds,
       });
     } else {
       const fresh = EMPTY_FORM();
@@ -133,9 +133,15 @@ export const ExperienceFormModal: React.FC<ExperienceFormModalProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    const normalized = normalizeCollaborationState(
+      form.anfitrionesIds,
+      form.invitacionesPendientesIds || [],
+      lockedHostId,
+    );
     const payload = {
       ...form,
-      anfitrionesIds: ensureLockedHost(form.anfitrionesIds, lockedHostId),
+      anfitrionesIds: normalized.anfitrionesIds,
+      invitacionesPendientesIds: normalized.invitacionesPendientesIds,
     };
     const validation = validateExperienceInput(payload);
     if (Object.keys(validation).length > 0) {
@@ -306,15 +312,14 @@ export const ExperienceFormModal: React.FC<ExperienceFormModalProps> = ({
                   >
                     Precio (GTQ)
                   </label>
-                  <input
+                  <SmartNumberInput
                     id="exp-precio"
-                    type="number"
-                    min={1}
                     value={form.precioGTQ}
-                    onChange={(e) => {
-                      setForm({ ...form, precioGTQ: Number(e.target.value) });
+                    onChangeNumber={(nextVal) => {
+                      setForm({ ...form, precioGTQ: nextVal });
                       setErrors({ ...errors, precioGTQ: '' });
                     }}
+                    placeholder="550"
                     className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1] text-sm tabular-nums focus:outline-none focus:border-[#0F291E]"
                   />
                   {errors.precioGTQ && (
@@ -353,15 +358,14 @@ export const ExperienceFormModal: React.FC<ExperienceFormModalProps> = ({
                   >
                     Cupos totales
                   </label>
-                  <input
+                  <SmartNumberInput
                     id="exp-cupos-totales"
-                    type="number"
-                    min={1}
                     value={form.cuposTotales}
-                    onChange={(e) => {
-                      setForm({ ...form, cuposTotales: Number(e.target.value) });
+                    onChangeNumber={(nextVal) => {
+                      setForm({ ...form, cuposTotales: nextVal });
                       setErrors({ ...errors, cuposTotales: '' });
                     }}
+                    placeholder="12"
                     className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1] text-sm tabular-nums focus:outline-none focus:border-[#0F291E]"
                   />
                   {errors.cuposTotales && (
@@ -378,18 +382,17 @@ export const ExperienceFormModal: React.FC<ExperienceFormModalProps> = ({
                   >
                     Cupos libres
                   </label>
-                  <input
+                  <SmartNumberInput
                     id="exp-cupos-disp"
-                    type="number"
-                    min={0}
                     value={form.cuposDisponibles}
-                    onChange={(e) => {
+                    onChangeNumber={(nextVal) => {
                       setForm({
                         ...form,
-                        cuposDisponibles: Number(e.target.value),
+                        cuposDisponibles: nextVal,
                       });
                       setErrors({ ...errors, cuposDisponibles: '' });
                     }}
+                    placeholder="12"
                     className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1] text-sm tabular-nums focus:outline-none focus:border-[#0F291E]"
                   />
                   {errors.cuposDisponibles && (
@@ -565,15 +568,22 @@ export const ExperienceFormModal: React.FC<ExperienceFormModalProps> = ({
                 )}
               </div>
 
-              {/* Multi-Select Host N:M (collaborators allowed even for scoped host accounts) */}
+              {/* Multi-Select Host N:M with collaboration invitations */}
               <MultiHostSelector
                 hosts={hosts}
                 selectedIds={form.anfitrionesIds}
+                pendingIds={form.invitacionesPendientesIds || []}
                 lockedHostId={lockedHostId}
-                onChange={(nextIds) => {
+                onChange={(nextConfirmedIds, nextPendingIds) => {
+                  const normalized = normalizeCollaborationState(
+                    nextConfirmedIds,
+                    nextPendingIds,
+                    lockedHostId,
+                  );
                   setForm({
                     ...form,
-                    anfitrionesIds: ensureLockedHost(nextIds, lockedHostId),
+                    anfitrionesIds: normalized.anfitrionesIds,
+                    invitacionesPendientesIds: normalized.invitacionesPendientesIds,
                   });
                   setErrors({ ...errors, anfitrionesIds: '' });
                 }}

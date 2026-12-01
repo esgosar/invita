@@ -1,7 +1,8 @@
 export type CmsTab = 'experiences' | 'hosts';
 
 export type AppRoute =
-  | { mode: 'public' }
+  | { mode: 'public'; query?: string }
+  | { mode: 'experience'; id: string }
   | { mode: 'cms'; tab: CmsTab };
 
 export const DEFAULT_CMS_SECRET_PATH = 'estudio-invita-gt';
@@ -27,21 +28,26 @@ export function parseAppRoute(
 ): AppRoute {
   try {
     let pathname = '/';
+    let search = '';
     let hash = '';
 
     if (urlOrPath.startsWith('http://') || urlOrPath.startsWith('https://')) {
       const parsedUrl = new URL(urlOrPath);
       pathname = parsedUrl.pathname;
+      search = parsedUrl.search;
       hash = parsedUrl.hash;
     } else {
-      const parts = urlOrPath.split('#');
-      pathname = parts[0] || '/';
-      hash = parts[1] ? `#${parts[1]}` : '';
+      const [beforeHash, hashPart] = urlOrPath.split('#');
+      const [pathPart, searchPart] = (beforeHash || '/').split('?');
+      pathname = pathPart || '/';
+      search = searchPart ? `?${searchPart}` : '';
+      hash = hashPart ? `#${hashPart}` : '';
     }
 
     const cleanPath = pathname.replace(/\/+$/, '') || '/';
     const cleanHash = hash.replace(/^#+/, '').replace(/\/+$/, '');
     const secret = normalizeSecretPath(secretPath);
+    const params = new URLSearchParams(search);
 
     // Check pathname or hash for secret path
     const isCmsPath =
@@ -65,7 +71,15 @@ export function parseAppRoute(
       return { mode: 'cms', tab: 'experiences' };
     }
 
-    return { mode: 'public' };
+    if (cleanPath === '/experiencia' || cleanPath === '/experiencia.html') {
+      return {
+        mode: 'experience',
+        id: (params.get('id') || '').trim(),
+      };
+    }
+
+    const q = (params.get('q') || '').trim();
+    return q ? { mode: 'public', query: q } : { mode: 'public' };
   } catch {
     return { mode: 'public' };
   }
@@ -78,4 +92,14 @@ export function buildCmsPath(
   const secret = normalizeSecretPath(secretPath);
   // Use hash routing for bulletproof static hosting and Vite dev server compatibility
   return tab === 'hosts' ? `/#${secret}/anfitriones` : `/#${secret}/experiencias`;
+}
+
+export function buildExperiencePath(experienceId: string): string {
+  const cleanId = experienceId.trim();
+  return `/experiencia?id=${encodeURIComponent(cleanId)}`;
+}
+
+export function buildPublicSearchPath(query: string): string {
+  const trimmed = query.trim();
+  return trimmed ? `/?q=${encodeURIComponent(trimmed)}` : '/';
 }

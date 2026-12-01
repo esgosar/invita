@@ -52,6 +52,7 @@ export interface Experience {
   descripcion: string;
   incluye: string[];
   anfitrionesIds: string[];
+  invitacionesPendientesIds?: string[];
   destacada: boolean;
   idealParaGrupo: boolean;
   rating?: number;

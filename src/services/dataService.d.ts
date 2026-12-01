@@ -13,6 +13,12 @@ export declare const dataService: {
   saveExperience(
     expPayload: Omit<Experience, 'id'> & { id?: string },
   ): Promise<Experience>;
+  respondCollaborationInvite(
+    expId: string,
+    hostId: string,
+    accept: boolean,
+  ): Promise<Experience[]>;
+  reserveExperienceSpots(expId: string, count: number): Promise<Experience[]>;
   duplicateExperience(expId: string): Promise<Experience>;
   deleteExperience(expId: string): Promise<Experience[]>;
   exportDatabaseJson(): Promise<CmsBackupPayload>;

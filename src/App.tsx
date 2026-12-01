@@ -8,16 +8,22 @@ import type {
 } from './types/cms';
 import {
   buildCmsPath,
+  buildExperiencePath,
+  buildPublicSearchPath,
   parseAppRoute,
   type AppRoute,
   type CmsTab,
 } from './utils/routing';
+import {
+  getPendingInvitationsForHost,
+  normalizeCollaborationState,
+} from './utils/cmsLogic';
 import { TopNavbar } from './components/TopNavbar';
 import { PublicPlatformView } from './components/PublicPlatformView';
+import { ExperienceDetailPage } from './components/ExperienceDetailPage';
 import { ExperiencesCmsModule } from './components/ExperiencesCmsModule';
 import { HostsCmsModule } from './components/HostsCmsModule';
 import { ExperienceFormModal } from './components/ExperienceFormModal';
-import { ExperienceDetailModal } from './components/ExperienceDetailModal';
 import { JsonBackupModal } from './components/JsonBackupModal';
 import { Lock } from 'lucide-react';
 
@@ -45,9 +51,6 @@ export function App() {
   // Shared modals
   const [expFormOpen, setExpFormOpen] = useState(false);
   const [editingExperience, setEditingExperience] = useState<Experience | null>(
-    null,
-  );
-  const [detailExperience, setDetailExperience] = useState<Experience | null>(
     null,
   );
   const [backupOpen, setBackupOpen] = useState(false);
@@ -171,9 +174,15 @@ export function App() {
     }
   }, [adminToken, session?.role]);
 
-  // Toggle body styling between restored public storefront and private CMS
+  // Toggle body styling between public storefront/detail page and private CMS
   const isAuthenticated = Boolean(adminToken && session);
   const isCms = route.mode === 'cms' && isAuthenticated;
+
+  const activeDetailExperience = useMemo(() => {
+    if (route.mode !== 'experience') return null;
+    if (!route.id) return experiences[0] || null;
+    return experiences.find((e) => e.id === route.id) || null;
+  }, [route, experiences]);
 
   useEffect(() => {
     document.body.classList.toggle('invita-public-body', !isCms);
@@ -184,11 +193,18 @@ export function App() {
 
   // Update page metadata so private CMS routes stay noindex and title matches context
   useEffect(() => {
-    document.title = isCms
-      ? session?.role === 'host'
-        ? `INVITÁ · ${session.label}`
-        : 'INVITÁ · Gestión Privada'
-      : 'INVITÁ — Lo importante es la gente';
+    if (isCms) {
+      document.title =
+        session?.role === 'host'
+          ? `INVITÁ · ${session.label}`
+          : 'INVITÁ · Gestión Privada';
+    } else if (route.mode === 'experience') {
+      document.title = activeDetailExperience
+        ? `${activeDetailExperience.titulo} — INVITÁ`
+        : 'Experiencia — INVITÁ';
+    } else {
+      document.title = 'INVITÁ — Lo importante es la gente';
+    }
 
     let robotsMeta = document.querySelector('meta[name="robots"]');
     if (isCms) {
@@ -201,7 +217,7 @@ export function App() {
     } else if (robotsMeta) {
       robotsMeta.remove();
     }
-  }, [isCms, session]);
+  }, [isCms, session, route.mode, activeDetailExperience]);
 
   const isHostSession = session?.role === 'host' && Boolean(session.hostId);
   const scopedHost = useMemo<Host | null>(() => {
@@ -241,40 +257,96 @@ export function App() {
     );
   };
 
-  // Experience handlers (enforcing host scoping)
+  const pendingInvitations = useMemo(() => {
+    if (!isHostSession || !session?.hostId) return [];
+    return getPendingInvitationsForHost(session.hostId, experiences);
+  }, [isHostSession, session?.hostId, experiences]);
+
+  // Experience handlers (enforcing host scoping & collaboration invites)
   const handleSaveExperience = async (
     payload: Omit<Experience, 'id'> & { id?: string },
   ) => {
     if (!session) return;
-    let safePayload = payload;
-    if (session.role === 'host' && session.hostId) {
-      if (payload.id) {
-        const existing = experiences.find((e) => e.id === payload.id);
-        if (!existing || !canManageExperience(existing)) {
-          showToast('No tenés permiso para editar esta experiencia.');
-          return;
-        }
+    const lockedId =
+      session.role === 'host' && session.hostId ? session.hostId : undefined;
+
+    if (lockedId && payload.id) {
+      const existing = experiences.find((e) => e.id === payload.id);
+      if (!existing || !canManageExperience(existing)) {
+        showToast('No tenés permiso para editar esta experiencia.');
+        return;
       }
-      const incomingHosts = Array.from(
-        new Set(Array.isArray(payload.anfitrionesIds) ? payload.anfitrionesIds : []),
-      );
-      safePayload = {
-        ...payload,
-        anfitrionesIds: incomingHosts.includes(session.hostId)
-          ? incomingHosts
-          : [session.hostId, ...incomingHosts],
-      };
     }
+
+    const previousPending = payload.id
+      ? experiences.find((e) => e.id === payload.id)?.invitacionesPendientesIds || []
+      : [];
+
+    const collab = normalizeCollaborationState(
+      payload.anfitrionesIds || [],
+      payload.invitacionesPendientesIds || [],
+      lockedId,
+    );
+
+    const safePayload: Omit<Experience, 'id'> & { id?: string } = {
+      ...payload,
+      anfitrionesIds: collab.anfitrionesIds,
+      invitacionesPendientesIds: collab.invitacionesPendientesIds,
+    };
 
     const isEdit = Boolean(safePayload.id);
     await dataService.saveExperience(safePayload);
     const next = await dataService.getExperiences();
     setExperiences(next);
+
+    const newInviteIds = collab.invitacionesPendientesIds.filter(
+      (id) => !previousPending.includes(id),
+    );
+    if (newInviteIds.length > 0) {
+      const invitedNames = newInviteIds
+        .map((id) => hosts.find((h) => h.id === id)?.nombre)
+        .filter(Boolean)
+        .join(', ');
+      showToast(
+        invitedNames
+          ? `Guardado. Invitación para colaborar enviada a ${invitedNames}.`
+          : 'Guardado. Invitaciones de colaboración enviadas.',
+      );
+      return;
+    }
+
     showToast(
       isEdit
         ? 'Experiencia actualizada y reflejada en el sitio público.'
         : 'Nueva experiencia publicada en INVITÁ.',
     );
+  };
+
+  const handleAcceptInvitation = async (exp: Experience) => {
+    if (!session?.hostId) return;
+    const next = await dataService.respondCollaborationInvite(
+      exp.id,
+      session.hostId,
+      true,
+    );
+    setExperiences(next);
+    showToast(`Aceptaste colaborar en "${exp.titulo}".`);
+  };
+
+  const handleDeclineInvitation = async (exp: Experience) => {
+    if (!session?.hostId) return;
+    const next = await dataService.respondCollaborationInvite(
+      exp.id,
+      session.hostId,
+      false,
+    );
+    setExperiences(next);
+    showToast(`Rechazaste la invitación de "${exp.titulo}".`);
+  };
+
+  const handleReservationConfirmed = async (expId: string, personas: number) => {
+    const next = await dataService.reserveExperienceSpots(expId, personas);
+    setExperiences(next);
   };
 
   const handleDuplicateExperience = async (exp: Experience) => {
@@ -522,12 +594,28 @@ export function App() {
         )
       ) : (
         <div className="flex-1">
-          {!isCms && (
+          {!isCms && route.mode === 'public' && (
             <PublicPlatformView
               hosts={hosts}
               experiences={experiences}
-              onSelectExperience={(exp) => setDetailExperience(exp)}
+              initialQuery={route.query || ''}
+              onSelectExperience={(exp) => navigate(buildExperiencePath(exp.id))}
               onRequestAdminAccess={openAdminAccessModal}
+            />
+          )}
+
+          {!isCms && route.mode === 'experience' && (
+            <ExperienceDetailPage
+              experience={activeDetailExperience}
+              allExperiences={experiences}
+              hosts={hosts}
+              isAuthenticatedCms={isAuthenticated}
+              onNavigateHome={(searchQuery) =>
+                navigate(buildPublicSearchPath(searchQuery || ''))
+              }
+              onSelectExperience={(exp) => navigate(buildExperiencePath(exp.id))}
+              onRequestAdminAccess={openAdminAccessModal}
+              onReservationConfirmed={handleReservationConfirmed}
             />
           )}
 
@@ -536,6 +624,7 @@ export function App() {
               experiences={cmsExperiences}
               hosts={hosts}
               scopedHost={scopedHost}
+              pendingInvitations={pendingInvitations}
               onCreateExperience={() => {
                 setEditingExperience(null);
                 setExpFormOpen(true);
@@ -547,7 +636,9 @@ export function App() {
               }}
               onDuplicateExperience={handleDuplicateExperience}
               onDeleteExperience={handleDeleteExperience}
-              onPreviewExperience={(exp) => setDetailExperience(exp)}
+              onPreviewExperience={(exp) => navigate(buildExperiencePath(exp.id))}
+              onAcceptInvitation={handleAcceptInvitation}
+              onDeclineInvitation={handleDeclineInvitation}
             />
           )}
 
@@ -558,28 +649,13 @@ export function App() {
               hostAccounts={hostAccounts}
               onSaveHost={handleSaveHost}
               onDeleteHost={handleDeleteHost}
-              onOpenExperience={(exp) => setDetailExperience(exp)}
+              onOpenExperience={(exp) => navigate(buildExperiencePath(exp.id))}
               onSaveHostCredentials={handleSaveHostCredentials}
               onRemoveHostCredentials={handleRemoveHostCredentials}
             />
           )}
         </div>
       )}
-
-      {/* Experience Detail Modal */}
-      <ExperienceDetailModal
-        experience={detailExperience}
-        hosts={hosts}
-        onClose={() => setDetailExperience(null)}
-        onEditInCms={
-          isCms && detailExperience && canManageExperience(detailExperience)
-            ? (exp) => {
-                setEditingExperience(exp);
-                setExpFormOpen(true);
-              }
-            : undefined
-        }
-      />
 
       {/* User & Passcode Login Modal */}
       {adminModalOpen && (

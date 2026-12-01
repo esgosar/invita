@@ -13,7 +13,21 @@ import {
   normalizeSocialUrl,
   buildWhatsAppUrl,
   getHostSocialLinks,
+  normalizeCollaborationState,
+  toggleHostCollaborationSelection,
+  acceptCollaborationInvite,
+  declineCollaborationInvite,
+  getPendingInvitationsForHost,
 } from './cmsLogic';
+import {
+  buildExperiencePath,
+  buildPublicSearchPath,
+  parseAppRoute,
+} from './routing';
+import {
+  buildExperienceDetailViewModel,
+  computeReservationTotals,
+} from './experienceDetails';
 import type { Experience, Host } from '../types/cms';
 
 const sampleHosts: Host[] = [
@@ -151,11 +165,16 @@ test('validation rejects missing required fields for hosts and experiences', () 
   assert.ok(expErrors.anfitrionesIds);
 });
 
-test('buildDuplicateExperience resets available spots and preserves N:M hosts', () => {
-  const dup = buildDuplicateExperience(sampleExperiences[0], 'exp-copy');
+test('buildDuplicateExperience resets available spots, preserves confirmed hosts, and clears invites', () => {
+  const withInvite: Experience = {
+    ...sampleExperiences[0],
+    invitacionesPendientesIds: ['h-rony'],
+  };
+  const dup = buildDuplicateExperience(withInvite, 'exp-copy');
   assert.equal(dup.id, 'exp-copy');
   assert.equal(dup.cuposDisponibles, dup.cuposTotales);
   assert.deepEqual(dup.anfitrionesIds, ['h-jef', 'h-alatorre']);
+  assert.deepEqual(dup.invitacionesPendientesIds, []);
 });
 
 test('parseBackupJson validates structure and formatGTQ formats Quetzales', () => {
@@ -204,3 +223,108 @@ test('social URL helpers normalize handles, domains, and WhatsApp numbers', () =
   assert.equal(links[0].href, 'https://instagram.com/jef_gt');
   assert.equal(links[3].href, 'https://alatorregt.com');
 });
+
+test('routing parses and builds experience detail and search URLs', () => {
+  assert.equal(buildExperiencePath('acatenango'), '/experiencia?id=acatenango');
+  assert.deepEqual(parseAppRoute('https://invita-gt.pages.dev/experiencia?id=acatenango'), {
+    mode: 'experience',
+    id: 'acatenango',
+  });
+  assert.deepEqual(parseAppRoute('/experiencia.html?id=tikal'), {
+    mode: 'experience',
+    id: 'tikal',
+  });
+  assert.equal(buildPublicSearchPath('Fuego'), '/?q=Fuego');
+  assert.deepEqual(parseAppRoute('/?q=Fuego'), {
+    mode: 'public',
+    query: 'Fuego',
+  });
+});
+
+test('collaboration workflow invites guides instead of auto-confirming and supports accept/decline', () => {
+  // Locked host keeps ownership; selecting another guide adds to invitacionesPendientesIds only
+  const step1 = toggleHostCollaborationSelection({
+    hostId: 'h-jef',
+    anfitrionesIds: ['h-alatorre'],
+    invitacionesPendientesIds: [],
+    lockedHostId: 'h-alatorre',
+  });
+  assert.deepEqual(step1.anfitrionesIds, ['h-alatorre']);
+  assert.deepEqual(step1.invitacionesPendientesIds, ['h-jef']);
+
+  // Clicking locked owner does nothing
+  const stepLocked = toggleHostCollaborationSelection({
+    hostId: 'h-alatorre',
+    anfitrionesIds: step1.anfitrionesIds,
+    invitacionesPendientesIds: step1.invitacionesPendientesIds,
+    lockedHostId: 'h-alatorre',
+  });
+  assert.deepEqual(stepLocked.anfitrionesIds, ['h-alatorre']);
+  assert.deepEqual(stepLocked.invitacionesPendientesIds, ['h-jef']);
+
+  // Toggling pending guide again cancels invitation
+  const stepCancel = toggleHostCollaborationSelection({
+    hostId: 'h-jef',
+    anfitrionesIds: step1.anfitrionesIds,
+    invitacionesPendientesIds: step1.invitacionesPendientesIds,
+    lockedHostId: 'h-alatorre',
+  });
+  assert.deepEqual(stepCancel.invitacionesPendientesIds, []);
+
+  // Admin without lockedHostId sets first selection as confirmed host, second as invited
+  const adminFirst = toggleHostCollaborationSelection({
+    hostId: 'h-alatorre',
+    anfitrionesIds: [],
+    invitacionesPendientesIds: [],
+  });
+  assert.deepEqual(adminFirst.anfitrionesIds, ['h-alatorre']);
+  assert.deepEqual(adminFirst.invitacionesPendientesIds, []);
+
+  const adminSecond = toggleHostCollaborationSelection({
+    hostId: 'h-rony',
+    anfitrionesIds: adminFirst.anfitrionesIds,
+    invitacionesPendientesIds: adminFirst.invitacionesPendientesIds,
+  });
+  assert.deepEqual(adminSecond.anfitrionesIds, ['h-alatorre']);
+  assert.deepEqual(adminSecond.invitacionesPendientesIds, ['h-rony']);
+
+  // Accepting / declining moves between pending and confirmed
+  const expInvited: Experience = {
+    ...sampleExperiences[0],
+    anfitrionesIds: ['h-alatorre'],
+    invitacionesPendientesIds: ['h-jef', 'h-rony'],
+  };
+  assert.equal(getPendingInvitationsForHost('h-jef', [expInvited]).length, 1);
+
+  const accepted = acceptCollaborationInvite(expInvited, 'h-jef');
+  assert.deepEqual(accepted.anfitrionesIds, ['h-alatorre', 'h-jef']);
+  assert.deepEqual(accepted.invitacionesPendientesIds, ['h-rony']);
+  assert.equal(getPendingInvitationsForHost('h-jef', [accepted]).length, 0);
+
+  const declined = declineCollaborationInvite(accepted, 'h-rony');
+  assert.deepEqual(declined.invitacionesPendientesIds, []);
+
+  const normalized = normalizeCollaborationState(['h-jef'], ['h-jef', 'h-rony'], 'h-alatorre');
+  assert.deepEqual(normalized.anfitrionesIds, ['h-alatorre', 'h-jef']);
+  assert.deepEqual(normalized.invitacionesPendientesIds, ['h-rony']);
+});
+
+test('experience detail builder merges CMS data and reservation totals compute full & 50% advance', () => {
+  const acatenangoMock: Experience = {
+    ...sampleExperiences[0],
+    id: 'acatenango',
+    precioGTQ: 250,
+    incluye: ['Transporte privado', 'Guía local'],
+  };
+  const vm = buildExperienceDetailViewModel(acatenangoMock);
+  assert.ok(vm.modalidades.length >= 2);
+  assert.ok(vm.puntos.length >= 2);
+  assert.equal(vm.incluye[0], 'Transporte privado');
+
+  const fullTotals = computeReservationTotals(250, 3, 'total');
+  assert.deepEqual(fullTotals, { total: 750, anticipo: 375, resto: 0, aPagar: 750 });
+
+  const advanceTotals = computeReservationTotals(251, 1, 'anticipo');
+  assert.deepEqual(advanceTotals, { total: 251, anticipo: 126, resto: 125, aPagar: 126 });
+});
+

@@ -4,6 +4,7 @@ import type { Host, HostInsignia, HostStatus, HostType } from '../types/cms';
 import { INVITA_IMAGE_PRESETS, validateHostInput } from '../utils/cmsLogic';
 import { readAndResizeImageFile } from '../utils/imageUpload';
 import { ResilientImage } from './ResilientImage';
+import { SmartNumberInput } from './SmartNumberInput';
 
 interface HostFormModalProps {
   isOpen: boolean;
@@ -372,17 +373,15 @@ export const HostFormModal: React.FC<HostFormModalProps> = ({
               >
                 Rating (1.0 - 5.0)
               </label>
-              <input
+              <SmartNumberInput
                 id="host-rating"
-                type="number"
-                step="0.1"
-                min="1"
-                max="5"
+                allowDecimal
                 value={form.rating}
-                onChange={(e) => {
-                  setForm({ ...form, rating: Number(e.target.value) });
+                onChangeNumber={(nextVal) => {
+                  setForm({ ...form, rating: nextVal });
                   setErrors({ ...errors, rating: '' });
                 }}
+                placeholder="4.9"
                 className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1] text-sm tabular-nums focus:outline-none focus:border-[#0F291E]"
               />
               {errors.rating && (
@@ -397,18 +396,17 @@ export const HostFormModal: React.FC<HostFormModalProps> = ({
               >
                 Exploradores atendidos
               </label>
-              <input
+              <SmartNumberInput
                 id="host-exploradores"
-                type="number"
-                min="0"
                 value={form.exploradoresAtendidos}
-                onChange={(e) => {
+                onChangeNumber={(nextVal) => {
                   setForm({
                     ...form,
-                    exploradoresAtendidos: Number(e.target.value),
+                    exploradoresAtendidos: nextVal,
                   });
                   setErrors({ ...errors, exploradoresAtendidos: '' });
                 }}
+                placeholder="250"
                 className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1] text-sm tabular-nums focus:outline-none focus:border-[#0F291E]"
               />
               {errors.exploradoresAtendidos && (

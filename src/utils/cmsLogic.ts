@@ -362,7 +362,129 @@ export function buildDuplicateExperience(
     cuposDisponibles: source.cuposTotales,
     incluye: [...source.incluye],
     anfitrionesIds: [...source.anfitrionesIds],
+    invitacionesPendientesIds: [],
   };
+}
+
+export function normalizeCollaborationState(
+  anfitrionesIds: string[] = [],
+  invitacionesPendientesIds: string[] = [],
+  lockedHostId?: string,
+): { anfitrionesIds: string[]; invitacionesPendientesIds: string[] } {
+  const uniqueConfirmed = Array.from(
+    new Set(anfitrionesIds.filter((id) => typeof id === 'string' && id.trim().length > 0)),
+  );
+  const confirmed =
+    lockedHostId && !uniqueConfirmed.includes(lockedHostId)
+      ? [lockedHostId, ...uniqueConfirmed]
+      : uniqueConfirmed;
+  const confirmedSet = new Set(confirmed);
+  const pending = Array.from(
+    new Set(
+      invitacionesPendientesIds.filter(
+        (id) => typeof id === 'string' && id.trim().length > 0 && !confirmedSet.has(id),
+      ),
+    ),
+  );
+  return {
+    anfitrionesIds: confirmed,
+    invitacionesPendientesIds: pending,
+  };
+}
+
+export function toggleHostCollaborationSelection(params: {
+  hostId: string;
+  anfitrionesIds: string[];
+  invitacionesPendientesIds: string[];
+  lockedHostId?: string;
+}): { anfitrionesIds: string[]; invitacionesPendientesIds: string[] } {
+  const { hostId, lockedHostId } = params;
+  const current = normalizeCollaborationState(
+    params.anfitrionesIds,
+    params.invitacionesPendientesIds,
+    lockedHostId,
+  );
+
+  if (lockedHostId && hostId === lockedHostId) {
+    return current;
+  }
+
+  // Already confirmed -> remove collaborator
+  if (current.anfitrionesIds.includes(hostId)) {
+    return normalizeCollaborationState(
+      current.anfitrionesIds.filter((id) => id !== hostId),
+      current.invitacionesPendientesIds,
+      lockedHostId,
+    );
+  }
+
+  // Already invited -> cancel pending invitation
+  if (current.invitacionesPendientesIds.includes(hostId)) {
+    return normalizeCollaborationState(
+      current.anfitrionesIds,
+      current.invitacionesPendientesIds.filter((id) => id !== hostId),
+      lockedHostId,
+    );
+  }
+
+  // Admin creating from scratch with 0 confirmed hosts -> first selected becomes primary confirmed host
+  if (!lockedHostId && current.anfitrionesIds.length === 0) {
+    return normalizeCollaborationState(
+      [hostId],
+      current.invitacionesPendientesIds,
+      lockedHostId,
+    );
+  }
+
+  // Otherwise -> send collaboration invitation (never include directly)
+  return normalizeCollaborationState(
+    current.anfitrionesIds,
+    [...current.invitacionesPendientesIds, hostId],
+    lockedHostId,
+  );
+}
+
+export function acceptCollaborationInvite(
+  experience: Experience,
+  hostId: string,
+): Experience {
+  const cleanId = hostId.trim();
+  const nextConfirmed = Array.from(
+    new Set([...(experience.anfitrionesIds || []), cleanId]),
+  );
+  const nextPending = (experience.invitacionesPendientesIds || []).filter(
+    (id) => id !== cleanId,
+  );
+  return {
+    ...experience,
+    anfitrionesIds: nextConfirmed,
+    invitacionesPendientesIds: nextPending,
+  };
+}
+
+export function declineCollaborationInvite(
+  experience: Experience,
+  hostId: string,
+): Experience {
+  const cleanId = hostId.trim();
+  return {
+    ...experience,
+    invitacionesPendientesIds: (experience.invitacionesPendientesIds || []).filter(
+      (id) => id !== cleanId,
+    ),
+  };
+}
+
+export function getPendingInvitationsForHost(
+  hostId: string,
+  experiences: Experience[],
+): Experience[] {
+  return experiences.filter(
+    (exp) =>
+      Array.isArray(exp.invitacionesPendientesIds) &&
+      exp.invitacionesPendientesIds.includes(hostId) &&
+      !(exp.anfitrionesIds || []).includes(hostId),
+  );
 }
 
 export function parseBackupJson(
