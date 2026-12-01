@@ -1,10 +1,11 @@
 import React from 'react';
-import { Calendar, Users } from 'lucide-react';
+import { Calendar } from 'lucide-react';
 import type { Experience, Host } from '../types/cms';
 import {
   ELEMENTS_META,
   formatDateShort,
   formatGTQ,
+  getExperienceElements,
   resolveExperienceHosts,
 } from '../utils/cmsLogic';
 import { ResilientImage } from './ResilientImage';
@@ -22,7 +23,10 @@ export const ExperienceCard: React.FC<ExperienceCardProps> = ({
   onSelect,
 }) => {
   const assignedHosts = resolveExperienceHosts(experience, hosts);
-  const elMeta = ELEMENTS_META[experience.elemento] || ELEMENTS_META.Fuego;
+  const elementList = getExperienceElements(experience);
+  const elementMetas = (elementList.length > 0 ? elementList : ['Fuego' as const]).map(
+    (el) => ELEMENTS_META[el] || ELEMENTS_META.Fuego,
+  );
   const lowAvailability =
     experience.cuposDisponibles > 0 && experience.cuposDisponibles <= 4;
   const soldOut = experience.cuposDisponibles === 0;
@@ -38,13 +42,17 @@ export const ExperienceCard: React.FC<ExperienceCardProps> = ({
         <div className="absolute inset-0 bg-gradient-to-t from-black/55 via-black/10 to-transparent pointer-events-none" />
 
         <div className="absolute bottom-3 left-3.5 right-3.5 flex items-center justify-between gap-2 text-white">
-          <span className="inline-flex items-center gap-1.5 text-xs font-semibold tracking-wide drop-shadow-sm">
-            <span
-              className="w-2 h-2 rounded-full shrink-0"
-              style={{ backgroundColor: elMeta.dotColor }}
-              aria-hidden="true"
-            />
-            <span>{elMeta.label}</span>
+          <span className="inline-flex items-center gap-1.5 text-xs font-semibold tracking-wide drop-shadow-sm min-w-0">
+            <span className="inline-flex -space-x-0.5 shrink-0" aria-hidden="true">
+              {elementMetas.map((m) => (
+                <span
+                  key={m.id}
+                  className="w-2 h-2 rounded-full ring-1 ring-black/20"
+                  style={{ backgroundColor: m.dotColor }}
+                />
+              ))}
+            </span>
+            <span className="truncate">{elementMetas.map((m) => m.label).join(' · ')}</span>
           </span>
           <span className="text-xs font-semibold tabular-nums drop-shadow-sm">
             {soldOut
@@ -85,15 +93,6 @@ export const ExperienceCard: React.FC<ExperienceCardProps> = ({
             <Calendar className="w-3.5 h-3.5 text-[#64748B]" aria-hidden="true" />
             {formatDateShort(experience.fechaSalida)}
           </span>
-          {experience.idealParaGrupo && (
-            <>
-              <span aria-hidden="true">·</span>
-              <span className="inline-flex items-center gap-1 text-[#0F291E] font-medium">
-                <Users className="w-3.5 h-3.5" aria-hidden="true" />
-                Para la mara
-              </span>
-            </>
-          )}
         </div>
 
         <div className="pt-2.5 mt-auto border-t border-[#F0EFEA] flex items-center justify-between gap-3">

@@ -18,6 +18,7 @@ import {
   filterExperiences,
   formatDateShort,
   formatGTQ,
+  getExperienceElements,
   getUniqueDestinations,
   resolveExperienceHosts,
 } from '../utils/cmsLogic';
@@ -232,10 +233,10 @@ export const ExperiencesCmsModule: React.FC<ExperiencesCmsModuleProps> = ({
         </div>
         <div className="bg-white rounded-xl border border-[#E5E3DC] p-4">
           <span className="text-xs font-medium text-[#64748B]">
-            Salidas destacadas
+            Con transporte incluido
           </span>
           <p className="text-2xl font-extrabold text-[#0F291E] mt-1 tabular-nums">
-            {experiences.filter((e) => e.destacada).length}
+            {experiences.filter((e) => e.incluyeTransporte).length}
           </p>
         </div>
         <div className="bg-white rounded-xl border border-[#E5E3DC] p-4">
@@ -359,7 +360,6 @@ export const ExperiencesCmsModule: React.FC<ExperiencesCmsModuleProps> = ({
                             </p>
                             <p className="text-xs text-[#64748B]">
                               {exp.duracion} · {exp.dificultad}
-                              {exp.destacada ? ' · Destacada' : ''}
                             </p>
                           </div>
                         </div>
@@ -372,7 +372,7 @@ export const ExperiencesCmsModule: React.FC<ExperiencesCmsModuleProps> = ({
                             style={{ backgroundColor: elMeta.dotColor }}
                             aria-hidden="true"
                           />
-                          <span>{exp.elemento}</span>
+                          <span>{getExperienceElements(exp).join(' · ')}</span>
                         </div>
                         <span className="text-xs text-[#64748B]">
                           {exp.destino}

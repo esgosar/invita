@@ -1,20 +1,25 @@
-import React, { useEffect, useState } from 'react';
-import { CalendarDays, Clock, Plus, Trash2, X } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Bus, CalendarDays, Check, Clock, MapPin, Plus, Trash2, X } from 'lucide-react';
 import type {
-  DifficultyType,
   ElementType,
   Experience,
   Host,
 } from '../types/cms';
 import {
+  DIFFICULTY_LEVELS,
   ELEMENT_ORDER,
+  ELEMENTS_META,
+  findReusedImages,
+  getExperienceElements,
   isDurationLessThanOneDay,
   normalizeCollaborationState,
   normalizeExperienceExtras,
   validateExperienceInput,
 } from '../utils/cmsLogic';
 import { ExperienceCard } from './ExperienceCard';
+import { DeparturePointsEditor } from './DeparturePointsEditor';
 import { ExperienceGalleryManager } from './ExperienceGalleryManager';
+import { LocationSearchMap, type MapMarker } from './LocationSearchMap';
 import { MultiHostSelector } from './MultiHostSelector';
 import { RepeatCalendarPicker } from './RepeatCalendarPicker';
 import { SmartNumberInput } from './SmartNumberInput';
@@ -24,6 +29,7 @@ interface ExperienceFormModalProps {
   isOpen: boolean;
   initialExperience: Experience | null;
   hosts: Host[];
+  experiences: Experience[];
   lockedHostId?: string;
   onClose: () => void;
   onSave: (payload: Omit<Experience, 'id'> & { id?: string }) => Promise<void>;
@@ -31,32 +37,82 @@ interface ExperienceFormModalProps {
 
 const EMPTY_FORM = (): Omit<Experience, 'id'> => ({
   titulo: '',
-  destino: 'Sacatepéquez',
+  destino: '',
+  destinoCoord: undefined,
   elemento: 'Fuego',
+  elementos: ['Fuego'],
+  incluyeTransporte: false,
+  puntosSalida: [],
   precioGTQ: 550,
   fechaSalida: '2026-12-28',
   duracion: '2 días / 1 noche',
   cuposTotales: 12,
   cuposDisponibles: 12,
   dificultad: 'Intermedio',
-  imagenPrincipal: '/img/acatenango.webp',
+  imagenPrincipal: '',
   galeriaImagenes: [],
   seRepite: false,
   fechasRepeticion: [],
   esMenorAUnDia: false,
   horariosDisponibles: [],
   descripcion: '',
-  incluye: ['Transporte ida y vuelta', 'Guías certificados'],
+  incluye: ['Guías certificados'],
   anfitrionesIds: [],
   invitacionesPendientesIds: [],
-  destacada: true,
-  idealParaGrupo: true,
 });
+
+/** Etiqueta con forma de pregunta, para que el formulario sea más conversacional. */
+const Question: React.FC<{ htmlFor?: string; children: React.ReactNode; hint?: string }> = ({
+  htmlFor,
+  children,
+  hint,
+}) => (
+  <div className="mb-1.5">
+    {htmlFor ? (
+      <label htmlFor={htmlFor} className="block text-sm font-bold text-[#0F291E]">
+        {children}
+      </label>
+    ) : (
+      <span className="block text-sm font-bold text-[#0F291E]">{children}</span>
+    )}
+    {hint && <p className="text-[11px] text-[#64748B] mt-0.5">{hint}</p>}
+  </div>
+);
+
+const YesNo: React.FC<{
+  value: boolean;
+  onChange: (next: boolean) => void;
+  label: string;
+}> = ({ value, onChange, label }) => (
+  <div className="inline-flex rounded-lg border border-[#CBD5E1] bg-[#FAF9F6] p-0.5" role="group" aria-label={label}>
+    <button
+      type="button"
+      onClick={() => onChange(false)}
+      aria-pressed={!value}
+      className={`px-3 py-1 rounded-md text-xs font-semibold transition-colors ${
+        !value ? 'bg-[#0F291E] text-white' : 'text-[#475569] hover:text-[#0F291E]'
+      }`}
+    >
+      No
+    </button>
+    <button
+      type="button"
+      onClick={() => onChange(true)}
+      aria-pressed={value}
+      className={`px-3 py-1 rounded-md text-xs font-semibold transition-colors ${
+        value ? 'bg-[#EA580C] text-white' : 'text-[#475569] hover:text-[#0F291E]'
+      }`}
+    >
+      Sí
+    </button>
+  </div>
+);
 
 export const ExperienceFormModal: React.FC<ExperienceFormModalProps> = ({
   isOpen,
   initialExperience,
   hosts,
+  experiences,
   lockedHostId,
   onClose,
   onSave,
@@ -94,6 +150,11 @@ export const ExperienceFormModal: React.FC<ExperienceFormModalProps> = ({
         horariosDisponibles: Array.isArray(initialExperience.horariosDisponibles)
           ? [...initialExperience.horariosDisponibles]
           : [],
+        elementos: getExperienceElements(initialExperience),
+        puntosSalida: Array.isArray(initialExperience.puntosSalida)
+          ? initialExperience.puntosSalida.map((p) => ({ ...p }))
+          : [],
+        incluyeTransporte: Boolean(initialExperience.incluyeTransporte),
         incluye: [...initialExperience.incluye],
         anfitrionesIds: normalized.anfitrionesIds,
         invitacionesPendientesIds: normalized.invitacionesPendientesIds,
@@ -111,7 +172,49 @@ export const ExperienceFormModal: React.FC<ExperienceFormModalProps> = ({
     setErrors({});
   }, [isOpen, initialExperience, lockedHostId]);
 
+  const currentId = form.id;
+  const usedElsewhere = useMemo(() => {
+    const set = new Set<string>();
+    for (const exp of experiences) {
+      if (currentId && exp.id === currentId) continue;
+      if (exp.imagenPrincipal) set.add(exp.imagenPrincipal.trim());
+      for (const u of exp.galeriaImagenes || []) set.add(u.trim());
+    }
+    return set;
+  }, [experiences, currentId]);
+
+  const destinationMarkers = useMemo<MapMarker[]>(
+    () =>
+      form.destinoCoord
+        ? [
+            {
+              lat: form.destinoCoord.lat,
+              lng: form.destinoCoord.lng,
+              kind: 'destino',
+              label: '★',
+              title: form.destino,
+            },
+          ]
+        : [],
+    [form.destinoCoord, form.destino],
+  );
+
   if (!isOpen) return null;
+
+  const selectedElements = form.elementos && form.elementos.length > 0 ? form.elementos : [];
+
+  const toggleElement = (el: ElementType) => {
+    const next = selectedElements.includes(el)
+      ? selectedElements.filter((x) => x !== el)
+      : ELEMENT_ORDER.filter((x) => x === el || selectedElements.includes(x));
+    setForm({ ...form, elementos: next, elemento: next[0] || form.elemento });
+    setErrors({ ...errors, elementos: '' });
+  };
+
+  const difficultyIndex = Math.max(
+    0,
+    DIFFICULTY_LEVELS.findIndex((d) => d.value === form.dificultad),
+  );
 
   const handleAddInclude = () => {
     const trimmed = newIncludeItem.trim();
@@ -135,13 +238,31 @@ export const ExperienceFormModal: React.FC<ExperienceFormModalProps> = ({
       lockedHostId,
     );
     const extras = normalizeExperienceExtras(form);
+    const elementos = selectedElements;
+    const incluyeTransporte = Boolean(form.incluyeTransporte);
+    const { destacada: _d, idealParaGrupo: _g, ...rest } = form;
+    void _d;
+    void _g;
     const payload = {
-      ...form,
+      ...rest,
       ...extras,
+      elementos,
+      elemento: elementos[0] || form.elemento,
+      incluyeTransporte,
+      puntosSalida: incluyeTransporte ? form.puntosSalida || [] : [],
       anfitrionesIds: normalized.anfitrionesIds,
       invitacionesPendientesIds: normalized.invitacionesPendientesIds,
     };
     const validation = validateExperienceInput(payload);
+    const reused = findReusedImages(
+      [payload.imagenPrincipal, ...(payload.galeriaImagenes || [])],
+      experiences,
+      form.id,
+    );
+    if (reused.length > 0) {
+      validation.imagenPrincipal =
+        'Hay fotos marcadas como "Repetida" que ya usa otra experiencia. Reemplazalas por fotos originales.';
+    }
     if (Object.keys(validation).length > 0) {
       setErrors(validation);
       return;
@@ -158,8 +279,9 @@ export const ExperienceFormModal: React.FC<ExperienceFormModalProps> = ({
   const previewExperience: Experience = {
     id: form.id || 'preview',
     titulo: form.titulo.trim() || 'Título de tu nueva aventura en Guatemala',
-    destino: form.destino.trim() || 'Destino',
-    elemento: form.elemento,
+    destino: form.destino.trim() || '¿Dónde será?',
+    elemento: selectedElements[0] || form.elemento,
+    elementos: selectedElements,
     precioGTQ: Number(form.precioGTQ) || 0,
     fechaSalida: form.fechaSalida,
     duracion: form.duracion.trim() || 'Por definir',
@@ -175,8 +297,6 @@ export const ExperienceFormModal: React.FC<ExperienceFormModalProps> = ({
     descripcion: form.descripcion,
     incluye: form.incluye,
     anfitrionesIds: form.anfitrionesIds,
-    destacada: form.destacada,
-    idealParaGrupo: form.idealParaGrupo,
   };
 
   return (
@@ -211,37 +331,130 @@ export const ExperienceFormModal: React.FC<ExperienceFormModalProps> = ({
           <div className="flex-1 overflow-y-auto p-6">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
             {/* Form Column */}
-            <div className="lg:col-span-7 bg-white rounded-2xl border border-[#E5E3DC] p-5 space-y-4">
-              <div>
-                <label
-                  htmlFor="exp-titulo"
-                  className="block text-xs font-bold text-[#0F291E] mb-1"
-                >
-                  Título de la experiencia
-                </label>
-                <input
-                  id="exp-titulo"
-                  type="text"
-                  value={form.titulo}
-                  onChange={(e) => {
-                    setForm({ ...form, titulo: e.target.value });
-                    setErrors({ ...errors, titulo: '' });
-                  }}
-                  placeholder="Ej. Amanecer en la cumbre del Acatenango"
-                  className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1] text-sm focus:outline-none focus:border-[#0F291E]"
-                />
-                {errors.titulo && (
-                  <p className="mt-1 text-xs text-[#DC2626]">{errors.titulo}</p>
-                )}
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="lg:col-span-7 space-y-4">
+              {/* Lo básico */}
+              <section className="bg-white rounded-2xl border border-[#E5E3DC] p-5 space-y-5">
                 <div>
-                  <label
-                    htmlFor="exp-destino"
-                    className="block text-xs font-bold text-[#0F291E] mb-1"
-                  >
-                    Destino / Depto.
+                  <Question htmlFor="exp-titulo">¿Cómo se llama tu experiencia?</Question>
+                  <input
+                    id="exp-titulo"
+                    type="text"
+                    value={form.titulo}
+                    onChange={(e) => {
+                      setForm({ ...form, titulo: e.target.value });
+                      setErrors({ ...errors, titulo: '' });
+                    }}
+                    placeholder="Ej. Amanecer en la cumbre del Acatenango"
+                    className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1] text-sm focus:outline-none focus:border-[#0F291E]"
+                  />
+                  {errors.titulo && (
+                    <p className="mt-1 text-xs text-[#DC2626]">{errors.titulo}</p>
+                  )}
+                </div>
+
+                <div>
+                  <Question hint="Podés elegir varios.">
+                    ¿Con qué elementos se vive?
+                  </Question>
+                  <div className="flex flex-wrap gap-2" role="group" aria-label="Elementos de la experiencia">
+                    {ELEMENT_ORDER.map((el) => {
+                      const active = selectedElements.includes(el);
+                      const meta = ELEMENTS_META[el];
+                      return (
+                        <button
+                          key={el}
+                          type="button"
+                          onClick={() => toggleElement(el)}
+                          aria-pressed={active}
+                          title={meta.tagline}
+                          className={`inline-flex items-center gap-1.5 px-3 h-9 rounded-full border text-xs font-semibold transition-colors ${
+                            active
+                              ? 'text-white border-transparent'
+                              : 'bg-white text-[#334155] border-[#CBD5E1] hover:border-[#0F291E]/50'
+                          }`}
+                          style={active ? { backgroundColor: meta.dotColor } : undefined}
+                        >
+                          {active ? (
+                            <Check className="w-3.5 h-3.5" aria-hidden="true" />
+                          ) : (
+                            <span
+                              className="w-2 h-2 rounded-full"
+                              style={{ backgroundColor: meta.dotColor }}
+                              aria-hidden="true"
+                            />
+                          )}
+                          {el}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {errors.elementos && (
+                    <p className="mt-1 text-xs text-[#DC2626]">{errors.elementos}</p>
+                  )}
+                </div>
+
+                <div>
+                  <Question htmlFor="exp-dificultad">¿Qué tan exigente es?</Question>
+                  <input
+                    id="exp-dificultad"
+                    type="range"
+                    min={0}
+                    max={DIFFICULTY_LEVELS.length - 1}
+                    step={1}
+                    value={difficultyIndex}
+                    onChange={(e) =>
+                      setForm({
+                        ...form,
+                        dificultad: DIFFICULTY_LEVELS[Number(e.target.value)].value,
+                      })
+                    }
+                    aria-valuetext={`${DIFFICULTY_LEVELS[difficultyIndex].value}: ${DIFFICULTY_LEVELS[difficultyIndex].hint}`}
+                    className="w-full accent-[#EA580C] cursor-pointer"
+                  />
+                  <div className="grid grid-cols-3 text-[11px] font-semibold mt-1">
+                    {DIFFICULTY_LEVELS.map((lvl, idx) => (
+                      <button
+                        key={lvl.value}
+                        type="button"
+                        onClick={() => setForm({ ...form, dificultad: lvl.value })}
+                        className={`${
+                          idx === 0 ? 'text-left' : idx === DIFFICULTY_LEVELS.length - 1 ? 'text-right' : 'text-center'
+                        } ${idx === difficultyIndex ? 'text-[#EA580C]' : 'text-[#64748B] hover:text-[#0F291E]'}`}
+                      >
+                        {lvl.value}
+                      </button>
+                    ))}
+                  </div>
+                  <p className="text-[11px] text-[#64748B] mt-1">
+                    {DIFFICULTY_LEVELS[difficultyIndex].hint}.
+                  </p>
+                </div>
+              </section>
+
+              {/* Lugar */}
+              <section className="bg-white rounded-2xl border border-[#E5E3DC] p-5 space-y-3">
+                <Question hint="Buscalo por nombre, usá tu ubicación actual o tocá el mapa.">
+                  <span className="inline-flex items-center gap-1.5">
+                    <MapPin className="w-4 h-4 text-[#EA580C]" aria-hidden="true" />
+                    ¿Dónde será?
+                  </span>
+                </Question>
+                <LocationSearchMap
+                  idPrefix="exp-destino"
+                  markers={destinationMarkers}
+                  onPick={(place) => {
+                    setForm({
+                      ...form,
+                      destino: place.nombre,
+                      destinoCoord: { lat: place.lat, lng: place.lng },
+                    });
+                    setErrors({ ...errors, destino: '' });
+                  }}
+                  searchPlaceholder="Ej. Volcán Acatenango, Panajachel, Semuc Champey…"
+                />
+                <div>
+                  <label htmlFor="exp-destino" className="block text-xs font-semibold text-[#475569] mb-1">
+                    ¿Cómo querés que aparezca el lugar?
                   </label>
                   <input
                     id="exp-destino"
@@ -251,439 +464,347 @@ export const ExperienceFormModal: React.FC<ExperienceFormModalProps> = ({
                       setForm({ ...form, destino: e.target.value });
                       setErrors({ ...errors, destino: '' });
                     }}
-                    placeholder="Sacatepéquez"
+                    placeholder="Se llena solo al elegir en el mapa"
                     className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1] text-sm focus:outline-none focus:border-[#0F291E]"
                   />
                   {errors.destino && (
                     <p className="mt-1 text-xs text-[#DC2626]">{errors.destino}</p>
                   )}
                 </div>
+              </section>
 
-                <div>
-                  <label
-                    htmlFor="exp-elemento"
-                    className="block text-xs font-bold text-[#0F291E] mb-1"
-                  >
-                    Elemento
-                  </label>
-                  <select
-                    id="exp-elemento"
-                    value={form.elemento}
-                    onChange={(e) =>
-                      setForm({ ...form, elemento: e.target.value as ElementType })
-                    }
-                    className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1] text-sm bg-white focus:outline-none focus:border-[#0F291E]"
-                  >
-                    {ELEMENT_ORDER.map((el) => (
-                      <option key={el} value={el}>
-                        {el}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="exp-dificultad"
-                    className="block text-xs font-bold text-[#0F291E] mb-1"
-                  >
-                    Dificultad
-                  </label>
-                  <select
-                    id="exp-dificultad"
-                    value={form.dificultad}
-                    onChange={(e) =>
-                      setForm({
-                        ...form,
-                        dificultad: e.target.value as DifficultyType,
-                      })
-                    }
-                    className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1] text-sm bg-white focus:outline-none focus:border-[#0F291E]"
-                  >
-                    <option value="Principiante">Principiante</option>
-                    <option value="Intermedio">Intermedio</option>
-                    <option value="Exigente">Exigente</option>
-                  </select>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                <div>
-                  <label
-                    htmlFor="exp-precio"
-                    className="block text-xs font-bold text-[#0F291E] mb-1"
-                  >
-                    Precio (GTQ)
-                  </label>
-                  <SmartNumberInput
-                    id="exp-precio"
-                    value={form.precioGTQ}
-                    onChangeNumber={(nextVal) => {
-                      setForm({ ...form, precioGTQ: nextVal });
-                      setErrors({ ...errors, precioGTQ: '' });
+              {/* Transporte */}
+              <section className="bg-white rounded-2xl border border-[#E5E3DC] p-5 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-sm font-bold text-[#0F291E]">
+                    <Bus className="w-4 h-4 text-[#0F291E]" aria-hidden="true" />
+                    ¿Se incluye transporte?
+                  </span>
+                  <YesNo
+                    label="¿Se incluye transporte?"
+                    value={Boolean(form.incluyeTransporte)}
+                    onChange={(next) => {
+                      setForm({ ...form, incluyeTransporte: next });
+                      setErrors({ ...errors, puntosSalida: '' });
                     }}
-                    placeholder="550"
-                    className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1] text-sm tabular-nums focus:outline-none focus:border-[#0F291E]"
                   />
-                  {errors.precioGTQ && (
-                    <p className="mt-1 text-xs text-[#DC2626]">{errors.precioGTQ}</p>
-                  )}
                 </div>
-
-                <div>
-                  <label
-                    htmlFor="exp-fecha"
-                    className="block text-xs font-bold text-[#0F291E] mb-1"
-                  >
-                    Fecha salida
-                  </label>
-                  <input
-                    id="exp-fecha"
-                    type="date"
-                    value={form.fechaSalida}
-                    onChange={(e) => {
-                      setForm({ ...form, fechaSalida: e.target.value });
-                      setErrors({ ...errors, fechaSalida: '' });
-                    }}
-                    className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1] text-sm tabular-nums focus:outline-none focus:border-[#0F291E]"
-                  />
-                  {errors.fechaSalida && (
-                    <p className="mt-1 text-xs text-[#DC2626]">
-                      {errors.fechaSalida}
-                    </p>
-                  )}
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="exp-cupos-totales"
-                    className="block text-xs font-bold text-[#0F291E] mb-1"
-                  >
-                    Cupos totales
-                  </label>
-                  <SmartNumberInput
-                    id="exp-cupos-totales"
-                    value={form.cuposTotales}
-                    onChangeNumber={(nextVal) => {
-                      setForm({ ...form, cuposTotales: nextVal });
-                      setErrors({ ...errors, cuposTotales: '' });
-                    }}
-                    placeholder="12"
-                    className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1] text-sm tabular-nums focus:outline-none focus:border-[#0F291E]"
-                  />
-                  {errors.cuposTotales && (
-                    <p className="mt-1 text-xs text-[#DC2626]">
-                      {errors.cuposTotales}
-                    </p>
-                  )}
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="exp-cupos-disp"
-                    className="block text-xs font-bold text-[#0F291E] mb-1"
-                  >
-                    Cupos libres
-                  </label>
-                  <SmartNumberInput
-                    id="exp-cupos-disp"
-                    value={form.cuposDisponibles}
-                    onChangeNumber={(nextVal) => {
-                      setForm({
-                        ...form,
-                        cuposDisponibles: nextVal,
-                      });
-                      setErrors({ ...errors, cuposDisponibles: '' });
-                    }}
-                    placeholder="12"
-                    className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1] text-sm tabular-nums focus:outline-none focus:border-[#0F291E]"
-                  />
-                  {errors.cuposDisponibles && (
-                    <p className="mt-1 text-xs text-[#DC2626]">
-                      {errors.cuposDisponibles}
-                    </p>
-                  )}
-                </div>
-              </div>
-
-              {/* Duración y horario de servicio (< 1 día) */}
-              <div className="space-y-3">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
-                  <div>
-                    <label
-                      htmlFor="exp-duracion"
-                      className="block text-xs font-bold text-[#0F291E] mb-1"
-                    >
-                      Duración
-                    </label>
-                    <input
-                      id="exp-duracion"
-                      type="text"
-                      value={form.duracion}
-                      onChange={(e) => {
-                        const nextDur = e.target.value;
-                        const autoSubDay = !subDayOverridden
-                          ? isDurationLessThanOneDay(nextDur)
-                          : Boolean(form.esMenorAUnDia);
-                        setForm({
-                          ...form,
-                          duracion: nextDur,
-                          esMenorAUnDia: autoSubDay,
-                        });
-                        setErrors({ ...errors, duracion: '' });
+                {form.incluyeTransporte && (
+                  <>
+                    <p className="text-sm font-bold text-[#0F291E]">¿Desde dónde sale?</p>
+                    <DeparturePointsEditor
+                      points={form.puntosSalida || []}
+                      destination={
+                        form.destinoCoord
+                          ? { ...form.destinoCoord, nombre: form.destino }
+                          : null
+                      }
+                      onChange={(next) => {
+                        setForm({ ...form, puntosSalida: next });
+                        setErrors({ ...errors, puntosSalida: '' });
                       }}
-                      placeholder="Ej. 3 horas, 45 min o 2 días / 1 noche"
-                      className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1] text-sm focus:outline-none focus:border-[#0F291E]"
+                      error={errors.puntosSalida}
                     />
-                    {errors.duracion && (
-                      <p className="mt-1 text-xs text-[#DC2626]">{errors.duracion}</p>
+                  </>
+                )}
+              </section>
+
+              {/* Precio, fecha y cupos */}
+              <section className="bg-white rounded-2xl border border-[#E5E3DC] p-5 space-y-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <Question htmlFor="exp-precio" hint="Por persona, en quetzales.">
+                      ¿Cuánto cobrarás?
+                    </Question>
+                    <div className="relative">
+                      <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm font-semibold text-[#64748B] pointer-events-none">
+                        Q
+                      </span>
+                      <SmartNumberInput
+                        id="exp-precio"
+                        value={form.precioGTQ}
+                        onChangeNumber={(nextVal) => {
+                          setForm({ ...form, precioGTQ: nextVal });
+                          setErrors({ ...errors, precioGTQ: '' });
+                        }}
+                        placeholder="550"
+                        className="w-full h-10 pl-7 pr-3 rounded-lg border border-[#CBD5E1] text-sm tabular-nums focus:outline-none focus:border-[#0F291E]"
+                      />
+                    </div>
+                    {errors.precioGTQ && (
+                      <p className="mt-1 text-xs text-[#DC2626]">{errors.precioGTQ}</p>
                     )}
                   </div>
 
-                  <label className="inline-flex items-center gap-2.5 h-10 px-3 rounded-lg border border-[#E5E3DC] bg-[#FAF9F6] text-xs font-semibold text-[#0F291E] cursor-pointer">
+                  <div>
+                    <Question htmlFor="exp-fecha" hint="La primera fecha de salida.">
+                      ¿Cuándo sale?
+                    </Question>
                     <input
-                      type="checkbox"
-                      checked={Boolean(form.esMenorAUnDia)}
+                      id="exp-fecha"
+                      type="date"
+                      value={form.fechaSalida}
                       onChange={(e) => {
+                        setForm({ ...form, fechaSalida: e.target.value });
+                        setErrors({ ...errors, fechaSalida: '' });
+                      }}
+                      className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1] text-sm tabular-nums focus:outline-none focus:border-[#0F291E]"
+                    />
+                    {errors.fechaSalida && (
+                      <p className="mt-1 text-xs text-[#DC2626]">{errors.fechaSalida}</p>
+                    )}
+                  </div>
+
+                  <div>
+                    <Question htmlFor="exp-cupos-totales">¿Cuántas personas pueden ir?</Question>
+                    <SmartNumberInput
+                      id="exp-cupos-totales"
+                      value={form.cuposTotales}
+                      onChangeNumber={(nextVal) => {
+                        setForm({ ...form, cuposTotales: nextVal });
+                        setErrors({ ...errors, cuposTotales: '' });
+                      }}
+                      placeholder="12"
+                      className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1] text-sm tabular-nums focus:outline-none focus:border-[#0F291E]"
+                    />
+                    {errors.cuposTotales && (
+                      <p className="mt-1 text-xs text-[#DC2626]">{errors.cuposTotales}</p>
+                    )}
+                  </div>
+
+                  <div>
+                    <Question htmlFor="exp-cupos-disp">¿Cuántos lugares quedan libres?</Question>
+                    <SmartNumberInput
+                      id="exp-cupos-disp"
+                      value={form.cuposDisponibles}
+                      onChangeNumber={(nextVal) => {
+                        setForm({ ...form, cuposDisponibles: nextVal });
+                        setErrors({ ...errors, cuposDisponibles: '' });
+                      }}
+                      placeholder="12"
+                      className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1] text-sm tabular-nums focus:outline-none focus:border-[#0F291E]"
+                    />
+                    {errors.cuposDisponibles && (
+                      <p className="mt-1 text-xs text-[#DC2626]">{errors.cuposDisponibles}</p>
+                    )}
+                  </div>
+                </div>
+
+                <div>
+                  <Question htmlFor="exp-duracion">¿Cuánto dura?</Question>
+                  <input
+                    id="exp-duracion"
+                    type="text"
+                    value={form.duracion}
+                    onChange={(e) => {
+                      const nextDur = e.target.value;
+                      const autoSubDay = !subDayOverridden
+                        ? isDurationLessThanOneDay(nextDur)
+                        : Boolean(form.esMenorAUnDia);
+                      setForm({ ...form, duracion: nextDur, esMenorAUnDia: autoSubDay });
+                      setErrors({ ...errors, duracion: '' });
+                    }}
+                    placeholder="Ej. 3 horas, 45 min o 2 días / 1 noche"
+                    className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1] text-sm focus:outline-none focus:border-[#0F291E]"
+                  />
+                  {errors.duracion && (
+                    <p className="mt-1 text-xs text-[#DC2626]">{errors.duracion}</p>
+                  )}
+                </div>
+
+                <div className="space-y-3 rounded-xl border border-[#E5E3DC] bg-[#FAF9F6] p-3.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-2 text-xs font-bold text-[#0F291E]">
+                      <Clock className="w-4 h-4 text-[#EA580C]" aria-hidden="true" />
+                      ¿Dura menos de un día?
+                    </span>
+                    <YesNo
+                      label="¿Dura menos de un día?"
+                      value={Boolean(form.esMenorAUnDia)}
+                      onChange={(next) => {
                         setSubDayOverridden(true);
-                        setForm({
-                          ...form,
-                          esMenorAUnDia: e.target.checked,
-                        });
+                        setForm({ ...form, esMenorAUnDia: next });
                         setErrors({ ...errors, horariosDisponibles: '' });
                       }}
-                      className="w-4 h-4 accent-[#EA580C]"
                     />
-                    <Clock className="w-3.5 h-3.5 text-[#EA580C] shrink-0" aria-hidden="true" />
-                    <span>Dura menos de un día (elegir horarios)</span>
-                  </label>
+                  </div>
+                  {form.esMenorAUnDia && (
+                    <TimeSlotPickerMenu
+                      selectedSlots={form.horariosDisponibles || []}
+                      onChange={(nextSlots) => {
+                        setForm({ ...form, horariosDisponibles: nextSlots });
+                        setErrors({ ...errors, horariosDisponibles: '' });
+                      }}
+                      error={errors.horariosDisponibles}
+                    />
+                  )}
                 </div>
 
-                {form.esMenorAUnDia && (
-                  <TimeSlotPickerMenu
-                    selectedSlots={form.horariosDisponibles || []}
-                    onChange={(nextSlots) => {
-                      setForm({ ...form, horariosDisponibles: nextSlots });
-                      setErrors({ ...errors, horariosDisponibles: '' });
-                    }}
-                    error={errors.horariosDisponibles}
-                  />
-                )}
-              </div>
-
-              {/* Pregunta: ¿Se repite esta experiencia? */}
-              <div className="space-y-3 rounded-xl border border-[#E5E3DC] bg-white p-3.5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <CalendarDays className="w-4 h-4 text-[#0F291E]" aria-hidden="true" />
-                    <span className="text-xs font-bold text-[#0F291E]">
+                <div className="space-y-3 rounded-xl border border-[#E5E3DC] bg-[#FAF9F6] p-3.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-2 text-xs font-bold text-[#0F291E]">
+                      <CalendarDays className="w-4 h-4 text-[#0F291E]" aria-hidden="true" />
                       ¿Se repite esta experiencia?
                     </span>
-                  </div>
-                  <div className="inline-flex rounded-lg border border-[#CBD5E1] bg-[#FAF9F6] p-0.5">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setForm({ ...form, seRepite: false });
+                    <YesNo
+                      label="¿Se repite esta experiencia?"
+                      value={Boolean(form.seRepite)}
+                      onChange={(next) => {
+                        if (!next) {
+                          setForm({ ...form, seRepite: false });
+                        } else {
+                          const existingDates = form.fechasRepeticion || [];
+                          const seededDates =
+                            existingDates.length === 0 && form.fechaSalida
+                              ? [form.fechaSalida]
+                              : existingDates;
+                          setForm({ ...form, seRepite: true, fechasRepeticion: seededDates });
+                        }
                         setErrors({ ...errors, fechasRepeticion: '' });
                       }}
-                      aria-pressed={!form.seRepite}
-                      className={`px-3 py-1 rounded-md text-xs font-semibold transition-colors ${
-                        !form.seRepite
-                          ? 'bg-[#0F291E] text-white'
-                          : 'text-[#475569] hover:text-[#0F291E]'
-                      }`}
-                    >
-                      No
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const existingDates = form.fechasRepeticion || [];
-                        const seededDates =
-                          existingDates.length === 0 && form.fechaSalida
-                            ? [form.fechaSalida]
-                            : existingDates;
-                        setForm({
-                          ...form,
-                          seRepite: true,
-                          fechasRepeticion: seededDates,
-                        });
+                    />
+                  </div>
+                  {form.seRepite && (
+                    <RepeatCalendarPicker
+                      anchorDate={form.fechaSalida}
+                      selectedDates={form.fechasRepeticion || []}
+                      onChange={(nextDates) => {
+                        setForm({ ...form, fechasRepeticion: nextDates });
                         setErrors({ ...errors, fechasRepeticion: '' });
                       }}
-                      aria-pressed={Boolean(form.seRepite)}
-                      className={`px-3 py-1 rounded-md text-xs font-semibold transition-colors ${
-                        form.seRepite
-                          ? 'bg-[#EA580C] text-white'
-                          : 'text-[#475569] hover:text-[#0F291E]'
-                      }`}
-                    >
-                      Sí
-                    </button>
-                  </div>
+                      error={errors.fechasRepeticion}
+                    />
+                  )}
                 </div>
+              </section>
 
-                {form.seRepite && (
-                  <RepeatCalendarPicker
-                    anchorDate={form.fechaSalida}
-                    selectedDates={form.fechasRepeticion || []}
-                    onChange={(nextDates) => {
-                      setForm({ ...form, fechasRepeticion: nextDates });
-                      setErrors({ ...errors, fechasRepeticion: '' });
-                    }}
-                    error={errors.fechasRepeticion}
-                  />
-                )}
-              </div>
-
-              {/* Portada principal + Galería adicional */}
-              <ExperienceGalleryManager
-                coverUrl={form.imagenPrincipal}
-                galleryUrls={form.galeriaImagenes || []}
-                onChangeCover={(nextCover) => {
-                  setForm({
-                    ...form,
-                    imagenPrincipal: nextCover,
-                    galeriaImagenes: (form.galeriaImagenes || []).filter(
-                      (u) => u !== nextCover.trim(),
-                    ),
-                  });
-                  setErrors({ ...errors, imagenPrincipal: '' });
-                }}
-                onChangeGallery={(nextGallery) =>
-                  setForm({ ...form, galeriaImagenes: nextGallery })
-                }
-                coverError={errors.imagenPrincipal}
-              />
-
-              <div>
-                <label
-                  htmlFor="exp-descripcion"
-                  className="block text-xs font-bold text-[#0F291E] mb-1"
-                >
-                  Descripción de la experiencia
-                </label>
-                <textarea
-                  id="exp-descripcion"
-                  rows={3}
-                  value={form.descripcion}
-                  onChange={(e) => {
-                    setForm({ ...form, descripcion: e.target.value });
-                    setErrors({ ...errors, descripcion: '' });
+              {/* Fotos */}
+              <section className="bg-white rounded-2xl border border-[#E5E3DC] p-5 space-y-3">
+                <Question>¿Cómo se ve tu experiencia?</Question>
+                <ExperienceGalleryManager
+                  coverUrl={form.imagenPrincipal}
+                  galleryUrls={form.galeriaImagenes || []}
+                  usedElsewhere={usedElsewhere}
+                  onChangeCover={(nextCover) => {
+                    setForm({
+                      ...form,
+                      imagenPrincipal: nextCover,
+                      galeriaImagenes: (form.galeriaImagenes || []).filter(
+                        (u) => u !== nextCover.trim(),
+                      ),
+                    });
+                    setErrors({ ...errors, imagenPrincipal: '' });
                   }}
-                  placeholder="Contale a la mara qué incluye el recorrido, vistas y puntos clave..."
-                  className="w-full p-3 rounded-lg border border-[#CBD5E1] text-sm focus:outline-none focus:border-[#0F291E]"
+                  onChangeGallery={(nextGallery) => {
+                    setForm({ ...form, galeriaImagenes: nextGallery });
+                    setErrors({ ...errors, imagenPrincipal: '' });
+                  }}
+                  coverError={errors.imagenPrincipal}
                 />
-                {errors.descripcion && (
-                  <p className="mt-1 text-xs text-[#DC2626]">
-                    {errors.descripcion}
-                  </p>
-                )}
-              </div>
+              </section>
 
-              {/* Qué incluye */}
-              <div className="space-y-2">
-                <span className="block text-xs font-bold text-[#0F291E]">
-                  ¿Qué incluye? ({form.incluye.length})
-                </span>
-                <div className="flex gap-2">
-                  <input
-                    type="text"
-                    value={newIncludeItem}
-                    onChange={(e) => setNewIncludeItem(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        e.preventDefault();
-                        handleAddInclude();
-                      }
-                    }}
-                    placeholder="Ej. Equipo de camping, cena caliente..."
-                    aria-label="Agregar elemento incluido"
-                    className="flex-1 h-9 px-3 rounded-lg border border-[#CBD5E1] text-sm focus:outline-none focus:border-[#0F291E]"
-                  />
-                  <button
-                    type="button"
-                    onClick={handleAddInclude}
-                    className="inline-flex items-center gap-1 px-3 h-9 rounded-lg bg-[#F6F5F1] border border-[#CBD5E1] text-xs font-semibold text-[#0F291E] hover:bg-[#EAE8E0]"
+              {/* Descripción e incluye */}
+              <section className="bg-white rounded-2xl border border-[#E5E3DC] p-5 space-y-5">
+                <div>
+                  <Question
+                    htmlFor="exp-descripcion"
+                    hint="Qué se vive, qué se ve y por qué vale la pena."
                   >
-                    <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-                    Agregar
-                  </button>
+                    ¿Cómo se la contarías a un amigo?
+                  </Question>
+                  <textarea
+                    id="exp-descripcion"
+                    rows={4}
+                    value={form.descripcion}
+                    onChange={(e) => {
+                      setForm({ ...form, descripcion: e.target.value });
+                      setErrors({ ...errors, descripcion: '' });
+                    }}
+                    placeholder="Contale a la mara qué incluye el recorrido, vistas y puntos clave..."
+                    className="w-full p-3 rounded-lg border border-[#CBD5E1] text-sm focus:outline-none focus:border-[#0F291E]"
+                  />
+                  {errors.descripcion && (
+                    <p className="mt-1 text-xs text-[#DC2626]">{errors.descripcion}</p>
+                  )}
                 </div>
-                {form.incluye.length > 0 && (
-                  <ul className="flex flex-wrap gap-2">
-                    {form.incluye.map((item, idx) => (
-                      <li
-                        key={`${item}-${idx}`}
-                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#F6F5F1] border border-[#E5E3DC] text-xs text-[#334155]"
-                      >
-                        <span>{item}</span>
-                        <button
-                          type="button"
-                          onClick={() => handleRemoveInclude(idx)}
-                          aria-label={`Eliminar ${item}`}
-                          className="text-[#64748B] hover:text-[#DC2626]"
+
+                <div className="space-y-2">
+                  <Question htmlFor="exp-incluye">
+                    ¿Qué incluye? ({form.incluye.length})
+                  </Question>
+                  <div className="flex gap-2">
+                    <input
+                      id="exp-incluye"
+                      type="text"
+                      value={newIncludeItem}
+                      onChange={(e) => setNewIncludeItem(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          handleAddInclude();
+                        }
+                      }}
+                      placeholder="Ej. Equipo de camping, cena caliente..."
+                      className="flex-1 min-w-0 h-9 px-3 rounded-lg border border-[#CBD5E1] text-sm focus:outline-none focus:border-[#0F291E]"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleAddInclude}
+                      className="inline-flex items-center gap-1 px-3 h-9 rounded-lg bg-[#F6F5F1] border border-[#CBD5E1] text-xs font-semibold text-[#0F291E] hover:bg-[#EAE8E0]"
+                    >
+                      <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                      Agregar
+                    </button>
+                  </div>
+                  {form.incluye.length > 0 && (
+                    <ul className="flex flex-wrap gap-2">
+                      {form.incluye.map((item, idx) => (
+                        <li
+                          key={`${item}-${idx}`}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#F6F5F1] border border-[#E5E3DC] text-xs text-[#334155]"
                         >
-                          <Trash2 className="w-3 h-3" />
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
+                          <span>{item}</span>
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveInclude(idx)}
+                            aria-label={`Eliminar ${item}`}
+                            className="text-[#64748B] hover:text-[#DC2626]"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              </section>
 
-              {/* Multi-Select Host N:M with collaboration invitations */}
-              <MultiHostSelector
-                hosts={hosts}
-                selectedIds={form.anfitrionesIds}
-                pendingIds={form.invitacionesPendientesIds || []}
-                lockedHostId={lockedHostId}
-                onChange={(nextConfirmedIds, nextPendingIds) => {
-                  const normalized = normalizeCollaborationState(
-                    nextConfirmedIds,
-                    nextPendingIds,
-                    lockedHostId,
-                  );
-                  setForm({
-                    ...form,
-                    anfitrionesIds: normalized.anfitrionesIds,
-                    invitacionesPendientesIds: normalized.invitacionesPendientesIds,
-                  });
-                  setErrors({ ...errors, anfitrionesIds: '' });
-                }}
-                error={errors.anfitrionesIds}
-              />
-
-              {/* Visibility Toggles */}
-              <div className="pt-2 flex flex-wrap gap-6">
-                <label className="inline-flex items-center gap-2 text-sm text-[#111815] cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={form.destacada}
-                    onChange={(e) =>
-                      setForm({ ...form, destacada: e.target.checked })
-                    }
-                    className="w-4 h-4 accent-[#EA580C]"
-                  />
-                  <span className="font-medium">
-                    Destacada (&ldquo;Salidas que se llenan rápido&rdquo;)
-                  </span>
-                </label>
-
-                <label className="inline-flex items-center gap-2 text-sm text-[#111815] cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={form.idealParaGrupo}
-                    onChange={(e) =>
-                      setForm({ ...form, idealParaGrupo: e.target.checked })
-                    }
-                    className="w-4 h-4 accent-[#0F291E]"
-                  />
-                  <span className="font-medium">
-                    Ideal para grupo (&ldquo;Para ir con la mara&rdquo;)
-                  </span>
-                </label>
-              </div>
+              {/* Anfitriones */}
+              <section className="bg-white rounded-2xl border border-[#E5E3DC] p-5 space-y-3">
+                <Question hint="Podés invitar a otros guías o agencias a colaborar.">
+                  ¿Quiénes la guían?
+                </Question>
+                <MultiHostSelector
+                  hosts={hosts}
+                  selectedIds={form.anfitrionesIds}
+                  pendingIds={form.invitacionesPendientesIds || []}
+                  lockedHostId={lockedHostId}
+                  onChange={(nextConfirmedIds, nextPendingIds) => {
+                    const normalized = normalizeCollaborationState(
+                      nextConfirmedIds,
+                      nextPendingIds,
+                      lockedHostId,
+                    );
+                    setForm({
+                      ...form,
+                      anfitrionesIds: normalized.anfitrionesIds,
+                      invitacionesPendientesIds: normalized.invitacionesPendientesIds,
+                    });
+                    setErrors({ ...errors, anfitrionesIds: '' });
+                  }}
+                  error={errors.anfitrionesIds}
+                />
+              </section>
             </div>
 
             {/* Live Preview Column */}

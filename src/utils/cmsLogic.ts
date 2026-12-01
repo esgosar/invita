@@ -1,4 +1,5 @@
 import type {
+  DifficultyType,
   ElementType,
   Experience,
   Host,
@@ -66,6 +67,43 @@ export const ELEMENT_ORDER: ElementType[] = [
   'Aire',
   'Espíritu',
 ];
+
+/** Devuelve todos los elementos de una experiencia (compatible con datos viejos). */
+export function getExperienceElements(exp: Pick<Experience, 'elemento' | 'elementos'>): ElementType[] {
+  const list = Array.isArray(exp.elementos)
+    ? exp.elementos.filter((el): el is ElementType => ELEMENT_ORDER.includes(el))
+    : [];
+  if (list.length > 0) return Array.from(new Set(list));
+  return exp.elemento ? [exp.elemento] : [];
+}
+
+export function experienceHasElement(
+  exp: Pick<Experience, 'elemento' | 'elementos'>,
+  element: string,
+): boolean {
+  return getExperienceElements(exp).includes(element as ElementType);
+}
+
+export const DIFFICULTY_LEVELS: Array<{ value: DifficultyType; hint: string }> = [
+  { value: 'Principiante', hint: 'Apta para casi cualquier persona' },
+  { value: 'Intermedio', hint: 'Requiere algo de condición física' },
+  { value: 'Exigente', hint: 'Para gente con buena preparación' },
+];
+
+/** Imágenes que ya usa otra experiencia (para evitar reutilizarlas). */
+export function findReusedImages(
+  images: string[],
+  experiences: Experience[],
+  currentId?: string,
+): string[] {
+  const used = new Set<string>();
+  for (const exp of experiences) {
+    if (currentId && exp.id === currentId) continue;
+    if (exp.imagenPrincipal) used.add(exp.imagenPrincipal.trim());
+    for (const u of exp.galeriaImagenes || []) used.add(u.trim());
+  }
+  return images.map((u) => u.trim()).filter((u) => u && used.has(u));
+}
 
 export const INVITA_IMAGE_PRESETS: ImagePreset[] = [
   { label: 'Volcán Acatenango', url: '/img/acatenango.webp', category: 'experience' },
@@ -255,7 +293,11 @@ export function filterExperiences(
 ): Experience[] {
   const normalizedQuery = query.trim().toLowerCase();
   return experiences.filter((exp) => {
-    if (elementoFilter && elementoFilter !== 'Todos' && exp.elemento !== elementoFilter) {
+    if (
+      elementoFilter &&
+      elementoFilter !== 'Todos' &&
+      !experienceHasElement(exp, elementoFilter)
+    ) {
       return false;
     }
     if (destinoFilter && destinoFilter !== 'Todos' && exp.destino !== destinoFilter) {
@@ -272,7 +314,7 @@ export function filterExperiences(
     return (
       exp.titulo.toLowerCase().includes(normalizedQuery) ||
       exp.destino.toLowerCase().includes(normalizedQuery) ||
-      exp.elemento.toLowerCase().includes(normalizedQuery) ||
+      getExperienceElements(exp).some((el) => el.toLowerCase().includes(normalizedQuery)) ||
       exp.descripcion.toLowerCase().includes(normalizedQuery)
     );
   });
@@ -442,7 +484,7 @@ export function validateExperienceInput(
     errors.titulo = 'El título debe tener al menos 4 caracteres.';
   }
   if (!input.destino || input.destino.trim().length < 2) {
-    errors.destino = 'Indicá el departamento o destino en Guatemala.';
+    errors.destino = 'Contanos dónde será: buscalo o marcalo en el mapa.';
   }
   if (!input.fechaSalida || !input.fechaSalida.trim()) {
     errors.fechaSalida = 'Seleccioná la fecha de salida.';
@@ -463,7 +505,16 @@ export function validateExperienceInput(
     errors.cuposDisponibles = 'Los cupos disponibles deben estar entre 0 y el total.';
   }
   if (!input.imagenPrincipal || !input.imagenPrincipal.trim()) {
-    errors.imagenPrincipal = 'Seleccioná una imagen principal para la ruta.';
+    errors.imagenPrincipal = 'Subí una foto original para la portada.';
+  }
+  if (Array.isArray(input.elementos) && input.elementos.length === 0) {
+    errors.elementos = 'Elegí al menos un elemento.';
+  }
+  if (input.incluyeTransporte) {
+    const puntos = Array.isArray(input.puntosSalida) ? input.puntosSalida : [];
+    if (puntos.length === 0) {
+      errors.puntosSalida = 'Agregá al menos un punto de salida.';
+    }
   }
   if (!input.descripcion || input.descripcion.trim().length < 15) {
     errors.descripcion = 'Escribí una descripción de al menos 15 caracteres.';

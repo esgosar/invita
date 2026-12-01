@@ -1,6 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { ElementType, Experience, Host } from '../types/cms';
-import { formatGTQ, resolveExperienceHosts } from '../utils/cmsLogic';
+import {
+  experienceHasElement,
+  formatGTQ,
+  getExperienceElements,
+  resolveExperienceHosts,
+} from '../utils/cmsLogic';
 import { ResilientImage } from './ResilientImage';
 import { SocialLinksRow } from './SocialLinksRow';
 import '../styles/publicSite.css';
@@ -220,15 +225,16 @@ export const PublicPlatformView: React.FC<PublicPlatformViewProps> = ({
     const map = new Map<string, string>();
     for (const exp of experiences) {
       const assigned = resolveExperienceHosts(exp, hosts);
-      const elName = ELEMENT_BY_CMS[exp.elemento]?.nombre || exp.elemento;
+      const elNames = getExperienceElements(exp)
+        .map((el) => `${ELEMENT_BY_CMS[el]?.nombre || el} ${el}`)
+        .join(' ');
       const text = normText(
         [
           exp.titulo,
           exp.lugar || exp.destino,
           exp.destino,
           assigned.map((h) => h.nombre).join(' '),
-          elName,
-          exp.elemento,
+          elNames,
           EXTRA_KEYWORDS[exp.id] || '',
         ].join(' '),
       );
@@ -261,10 +267,7 @@ export const PublicPlatformView: React.FC<PublicPlatformViewProps> = ({
     return searchResults.length > 0 ? searchResults : porLlenarse;
   }, [activeSearch, searchResults, porLlenarse]);
 
-  const conLaMara = useMemo(() => {
-    const list = experiences.filter((x) => x.idealParaGrupo);
-    return list.length > 0 ? list : experiences;
-  }, [experiences]);
+  const conLaMara = experiences;
 
   const activeHosts = useMemo(
     () => hosts.filter((h) => h.estado === 'Activo'),
@@ -492,8 +495,8 @@ export const PublicPlatformView: React.FC<PublicPlatformViewProps> = ({
             <h2 className="bloque-titulo">Explorá por elemento</h2>
             <div className="pista pista-5" id="filaElementos">
               {ELEMENTOS_CONFIG.map((el) => {
-                const count = experiences.filter(
-                  (x) => x.elemento === el.cmsElement,
+                const count = experiences.filter((x) =>
+                  experienceHasElement(x, el.cmsElement),
                 ).length;
                 return (
                   <button
@@ -829,8 +832,8 @@ export const PublicPlatformView: React.FC<PublicPlatformViewProps> = ({
 
               {activeTab === 1 &&
                 ELEMENTOS_CONFIG.map((el) => {
-                  const count = experiences.filter(
-                    (x) => x.elemento === el.cmsElement,
+                  const count = experiences.filter((x) =>
+                    experienceHasElement(x, el.cmsElement),
                   ).length;
                   return (
                     <button

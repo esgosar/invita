@@ -451,15 +451,36 @@ export function buildExperienceDetailViewModel(
   }
 
   // Dynamic view model for newly created CMS experiences
-  const destCoord = findDestinationCoords(experience.destino, experience.lugar);
+  const destCoord =
+    experience.destinoCoord &&
+    Number.isFinite(experience.destinoCoord.lat) &&
+    Number.isFinite(experience.destinoCoord.lng)
+      ? experience.destinoCoord
+      : findDestinationCoords(experience.destino, experience.lugar);
   const customPointId = 'salida-principal';
-  const customPickup: PickupPoint = {
+  const declaredPoints: PickupPoint[] =
+    experience.incluyeTransporte && Array.isArray(experience.puntosSalida)
+      ? experience.puntosSalida
+          .filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lng))
+          .map((p, idx) => ({
+            id: p.id || `salida-${idx + 1}`,
+            nombre: p.nombre || `Punto de salida ${idx + 1}`,
+            zona: `Salida ${idx + 1} · Hora exacta se confirma al reservar`,
+            lat: p.lat,
+            lng: p.lng,
+          }))
+      : [];
+  const meetingPoint: PickupPoint = {
     id: customPointId,
     nombre: experience.lugar || experience.destino || 'Punto de encuentro',
-    zona: `${experience.destino} · Se confirma por WhatsApp al reservar`,
-    lat: destCoord.lat === 14.6349 ? 14.6297 : 14.6349,
-    lng: destCoord.lng === -90.5069 ? -90.5565 : -90.5069,
+    zona: experience.incluyeTransporte === false
+      ? 'Punto de encuentro en el destino (transporte no incluido)'
+      : `${experience.destino} · Se confirma por WhatsApp al reservar`,
+    lat: destCoord.lat,
+    lng: destCoord.lng,
   };
+  const pickupPoints = declaredPoints.length > 0 ? declaredPoints : [meetingPoint];
+  const customPickup = pickupPoints[0];
 
   const exigencia =
     experience.dificultad === 'Exigente'
@@ -493,7 +514,7 @@ export function buildExperienceDetailViewModel(
       exigencia,
       grupo: `Máx. ${experience.cuposTotales} exploradores`,
       cancelacion: 'Cancelación gratis hasta 48 h antes',
-      recogida: true,
+      recogida: experience.incluyeTransporte !== false,
       desnivel: 'Según ruta',
       caminata: `Nivel ${experience.dificultad.toLowerCase()}`,
     },
@@ -503,10 +524,10 @@ export function buildExperienceDetailViewModel(
         nombre: 'Salida grupal verificada',
         desc: `${experience.duracion} · Nivel ${experience.dificultad}.`,
         duracion: experience.duracion,
-        precios: { [customPointId]: basePrice },
+        precios: Object.fromEntries(pickupPoints.map((p) => [p.id, basePrice])),
       },
     ],
-    puntos: [customPickup],
+    puntos: pickupPoints,
     destinoCoord: {
       nombre: experience.lugar || experience.destino,
       lat: destCoord.lat,

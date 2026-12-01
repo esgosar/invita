@@ -764,6 +764,7 @@ export function App() {
             isOpen={expFormOpen}
             initialExperience={editingExperience}
             hosts={hosts}
+            experiences={experiences}
             lockedHostId={isHostSession ? session?.hostId : undefined}
             onClose={() => setExpFormOpen(false)}
             onSave={handleSaveExperience}

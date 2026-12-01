@@ -3,6 +3,7 @@ import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import type { ElementType, Experience, Host } from '../types/cms';
 import {
+  experienceHasElement,
   formatExplorers,
   formatGTQ,
   resolveExperienceHosts,
@@ -355,8 +356,8 @@ export const ExperienceDetailPage: React.FC<ExperienceDetailPageProps> = ({
     .filter((o) => o.id !== activeExperience.id)
     .sort(
       (a, b) =>
-        Number(b.elemento === activeExperience.elemento) -
-        Number(a.elemento === activeExperience.elemento),
+        Number(experienceHasElement(b, activeExperience.elemento)) -
+        Number(experienceHasElement(a, activeExperience.elemento)),
     )
     .slice(0, 4);
 

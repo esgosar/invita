@@ -36,12 +36,32 @@ export interface Host {
 export type ElementType = 'Fuego' | 'Agua' | 'Tierra' | 'Aire' | 'Espíritu';
 export type DifficultyType = 'Principiante' | 'Intermedio' | 'Exigente';
 
+export interface GeoPoint {
+  lat: number;
+  lng: number;
+}
+
+export interface DeparturePoint {
+  id: string;
+  nombre: string;
+  lat: number;
+  lng: number;
+}
+
 export interface Experience {
   id: string;
   titulo: string;
   destino: string;
   lugar?: string;
+  /** Coordenadas exactas del destino elegidas en el mapa. */
+  destinoCoord?: GeoPoint;
+  /** Elemento principal (el primero de `elementos`). Se mantiene por compatibilidad. */
   elemento: ElementType;
+  /** Todos los elementos que definen la experiencia. */
+  elementos?: ElementType[];
+  incluyeTransporte?: boolean;
+  /** Puntos de salida en el orden en que se recorren. */
+  puntosSalida?: DeparturePoint[];
   precioGTQ: number;
   fechaSalida: string;
   duracion: string;
@@ -58,8 +78,10 @@ export interface Experience {
   incluye: string[];
   anfitrionesIds: string[];
   invitacionesPendientesIds?: string[];
-  destacada: boolean;
-  idealParaGrupo: boolean;
+  /** @deprecated Ya no se edita desde el panel. */
+  destacada?: boolean;
+  /** @deprecated Ya no se edita desde el panel. */
+  idealParaGrupo?: boolean;
   rating?: number;
   resenas?: number;
 }
