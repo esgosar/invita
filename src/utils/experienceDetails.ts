@@ -1,4 +1,5 @@
 import type { ElementType, Experience } from '../types/cms';
+import { describeExigencia, formatAgeRange, getExigenciaScore } from './cmsLogic';
 
 export interface PickupPoint {
   id: string;
@@ -26,6 +27,8 @@ export interface ExperienceQuickFacts {
   duracion: string;
   idiomas: string;
   edad: number;
+  /** Texto del rango de edad ("De 10 a 60 años"). */
+  edadTexto?: string;
   exigencia: number;
   grupo: string;
   cancelacion: string;
@@ -432,6 +435,18 @@ export function buildExperienceDetailViewModel(
         ...curated.datos,
         duracion: experience.duracion || curated.datos.duracion,
         grupo: `Máx. ${experience.cuposTotales} exploradores`,
+        ...(typeof experience.exigencia === 'number'
+          ? {
+              exigencia: Math.round(getExigenciaScore(experience)) / 10,
+              caminata: describeExigencia(getExigenciaScore(experience)),
+            }
+          : {}),
+        ...(experience.edadMin !== undefined || experience.edadMax !== undefined
+          ? {
+              edad: experience.edadMin ?? 0,
+              edadTexto: formatAgeRange(experience.edadMin, experience.edadMax),
+            }
+          : {}),
       },
       modalidades,
       puntos,
@@ -444,7 +459,10 @@ export function buildExperienceDetailViewModel(
           ? experience.incluye
           : curated.incluye,
       noIncluye: curated.noIncluye,
-      llevar: curated.llevar,
+      llevar:
+        Array.isArray(experience.llevar) && experience.llevar.length > 0
+          ? experience.llevar
+          : curated.llevar,
       restricciones: curated.restricciones,
       protocolo: protocolMeta.protocolo,
     };
@@ -480,14 +498,9 @@ export function buildExperienceDetailViewModel(
     lng: destCoord.lng,
   };
   const pickupPoints = declaredPoints.length > 0 ? declaredPoints : [meetingPoint];
-  const customPickup = pickupPoints[0];
 
-  const exigencia =
-    experience.dificultad === 'Exigente'
-      ? 8
-      : experience.dificultad === 'Intermedio'
-        ? 5
-        : 2;
+  const exigenciaScore = getExigenciaScore(experience);
+  const exigencia = Math.round(exigenciaScore) / 10;
 
   const basePrice = Math.max(1, Number(experience.precioGTQ) || 100);
 
@@ -510,19 +523,23 @@ export function buildExperienceDetailViewModel(
     datos: {
       duracion: experience.duracion,
       idiomas: 'Español',
-      edad: experience.dificultad === 'Exigente' ? 15 : 10,
+      edad: experience.edadMin ?? (experience.dificultad === 'Exigente' ? 15 : 10),
+      edadTexto:
+        experience.edadMin !== undefined || experience.edadMax !== undefined
+          ? formatAgeRange(experience.edadMin, experience.edadMax)
+          : undefined,
       exigencia,
       grupo: `Máx. ${experience.cuposTotales} exploradores`,
       cancelacion: 'Cancelación gratis hasta 48 h antes',
       recogida: experience.incluyeTransporte !== false,
       desnivel: 'Según ruta',
-      caminata: `Nivel ${experience.dificultad.toLowerCase()}`,
+      caminata: describeExigencia(exigenciaScore),
     },
     modalidades: [
       {
         id: 'estandar',
         nombre: 'Salida grupal verificada',
-        desc: `${experience.duracion} · Nivel ${experience.dificultad}.`,
+        desc: `${experience.duracion} · ${describeExigencia(exigenciaScore)}.`,
         duracion: experience.duracion,
         precios: Object.fromEntries(pickupPoints.map((p) => [p.id, basePrice])),
       },
@@ -538,10 +555,15 @@ export function buildExperienceDetailViewModel(
         {
           dia: 1,
           titulo: 'Punto de encuentro y recorrido',
+          // Salida(s) y destino se muestran aparte, en la misma línea del itinerario
           eventos: [
-            ['Salida', customPickup.nombre, 'Encuentro con tu anfitrión y verificación del grupo.'],
-            ['En ruta', experience.lugar || experience.destino, experience.descripcion],
-            ['Cierre', 'Regreso', 'Finalización de la experiencia y retorno al punto inicial.'],
+            [
+              'Cierre',
+              'Regreso',
+              experience.incluyeTransporte
+                ? 'Finalización de la experiencia y retorno a los puntos de salida.'
+                : 'Finalización de la experiencia.',
+            ],
           ],
         },
       ],
@@ -551,7 +573,10 @@ export function buildExperienceDetailViewModel(
         ? experience.incluye
         : ['Guía anfitrión verificado', 'Acompañamiento grupal'],
     noIncluye: ['Gastos personales y propinas', 'Alimentación no especificada'],
-    llevar: ['Ropa cómoda acorde al clima', 'Agua pura', 'Bloqueador solar', 'Documento de identificación'],
+    llevar:
+      Array.isArray(experience.llevar) && experience.llevar.length > 0
+        ? experience.llevar
+        : ['Ropa cómoda acorde al clima', 'Agua pura', 'Bloqueador solar', 'Documento de identificación'],
     restricciones: ['Seguir siempre las indicaciones del guía anfitrión'],
     protocolo: protocolMeta.protocolo,
   };

@@ -283,10 +283,11 @@ export const ExperienceDetailPage: React.FC<ExperienceDetailPageProps> = ({
         .addTo(layer);
     });
 
-    L.marker([detailModel.destinoCoord.lat, detailModel.destinoCoord.lng], {
-      icon: createPinIcon('pin-destino', '★'),
-    })
-      .bindPopup(`<b>${detailModel.destinoCoord.nombre}</b>`)
+    markersRef.current.__destino = L.marker(
+      [detailModel.destinoCoord.lat, detailModel.destinoCoord.lng],
+      { icon: createPinIcon('pin-destino', '★') },
+    )
+      .bindPopup(`<b>${detailModel.destinoCoord.nombre}</b><br/><small>Destino</small>`)
       .addTo(layer);
 
     const boundsCoords: Array<[number, number]> = [
@@ -328,6 +329,9 @@ export const ExperienceDetailPage: React.FC<ExperienceDetailPageProps> = ({
   }
 
   const confirmedHosts = resolveExperienceHosts(activeExperience, hosts);
+  const guideLanguages = Array.from(
+    new Set(confirmedHosts.flatMap((h) => (Array.isArray(h.idiomas) ? h.idiomas : []))),
+  ).join(', ');
   const elMeta =
     ELEMENT_PROTOCOLS[activeExperience.elemento] || ELEMENT_PROTOCOLS.Fuego;
   const hostNames =
@@ -631,7 +635,7 @@ export const ExperienceDetailPage: React.FC<ExperienceDetailPageProps> = ({
                 </svg>
                 <div>
                   <b>Idiomas del guía</b>
-                  <span>{detailModel.datos.idiomas}</span>
+                  <span>{guideLanguages || detailModel.datos.idiomas}</span>
                 </div>
               </li>
               <li>
@@ -641,7 +645,10 @@ export const ExperienceDetailPage: React.FC<ExperienceDetailPageProps> = ({
                 <div>
                   <b>Exigencia</b>
                   <span>
-                    {detailModel.datos.exigencia}/10 · {detailModel.datos.caminata}
+                    {Number(detailModel.datos.exigencia).toLocaleString('es-GT', {
+                      maximumFractionDigits: 1,
+                    })}
+                    /10 · {detailModel.datos.caminata}
                   </span>
                 </div>
               </li>
@@ -677,8 +684,8 @@ export const ExperienceDetailPage: React.FC<ExperienceDetailPageProps> = ({
                   <path d="M5 20c1.2-3.6 4-5.5 7-5.5s5.8 1.9 7 5.5" />
                 </svg>
                 <div>
-                  <b>Edad mínima</b>
-                  <span>{detailModel.datos.edad} años</span>
+                  <b>{detailModel.datos.edadTexto ? 'Edades' : 'Edad mínima'}</b>
+                  <span>{detailModel.datos.edadTexto || `${detailModel.datos.edad} años`}</span>
                 </div>
               </li>
             </ul>
@@ -732,14 +739,59 @@ export const ExperienceDetailPage: React.FC<ExperienceDetailPageProps> = ({
               <h2>Itinerario y mapa</h2>
               <div className="itin-grid">
                 <ol className="itin">
-                  {activeItinerary.map((dia) => (
-                    <li key={dia.dia} className="itin-dia">
-                      <span className="itin-dia-tit">
-                        {activeItinerary.length > 1 ? `Día ${dia.dia} · ` : ''}
-                        {dia.titulo}
-                      </span>
-                      <ol>
-                        {dia.eventos.map(([hora, lugar, texto], idx) => (
+                  <li className="itin-dia">
+                    <span className="itin-dia-tit">Punto de encuentro y recorrido</span>
+                    <ol>
+                      <li>
+                        <time>{activePickupPoints.length > 1 ? 'Salidas' : 'Salida'}</time>
+                        <div>
+                          <ul className="itin-puntos">
+                            {activePickupPoints.map((p, idx) => (
+                              <li key={p.id}>
+                                <span className="pin pin-salida">{idx + 1}</span>
+                                <div className="itin-punto-info">
+                                  <b>{p.nombre}</b>
+                                  <small>{p.zona}</small>
+                                  <span className="itin-punto-acciones">
+                                    <span className="punto-precio">
+                                      {formatGTQ(activeModality.precios[p.id] ?? currentUnitPrice)}
+                                    </span>
+                                    <button type="button" onClick={() => focusMapPoint(p.id)}>
+                                      Ver en el mapa
+                                    </button>
+                                  </span>
+                                </div>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      </li>
+                      <li>
+                        <time>Destino</time>
+                        <div>
+                          <ul className="itin-puntos">
+                            <li>
+                              <span className="pin pin-destino">★</span>
+                              <div className="itin-punto-info">
+                                <b>{detailModel.destinoCoord.nombre}</b>
+                                <small>
+                                  {activeExperience.duracion}
+                                  {detailModel.datos.caminata
+                                    ? ` · ${detailModel.datos.caminata}`
+                                    : ''}
+                                </small>
+                                <span className="itin-punto-acciones">
+                                  <button type="button" onClick={() => focusMapPoint('__destino')}>
+                                    Ver en el mapa
+                                  </button>
+                                </span>
+                              </div>
+                            </li>
+                          </ul>
+                        </div>
+                      </li>
+                      {activeItinerary.length === 1 &&
+                        activeItinerary[0].eventos.map(([hora, lugar, texto], idx) => (
                           <li key={`${hora}-${lugar}-${idx}`}>
                             <time>{hora}</time>
                             <div>
@@ -748,9 +800,27 @@ export const ExperienceDetailPage: React.FC<ExperienceDetailPageProps> = ({
                             </div>
                           </li>
                         ))}
-                      </ol>
-                    </li>
-                  ))}
+                    </ol>
+                  </li>
+                  {activeItinerary.length > 1 &&
+                    activeItinerary.map((dia) => (
+                      <li key={dia.dia} className="itin-dia">
+                        <span className="itin-dia-tit">
+                          Día {dia.dia} · {dia.titulo}
+                        </span>
+                        <ol>
+                          {dia.eventos.map(([hora, lugar, texto], idx) => (
+                            <li key={`${hora}-${lugar}-${idx}`}>
+                              <time>{hora}</time>
+                              <div>
+                                <b>{lugar}</b>
+                                <p>{texto}</p>
+                              </div>
+                            </li>
+                          ))}
+                        </ol>
+                      </li>
+                    ))}
                 </ol>
 
                 <div className="mapa-caja">
@@ -775,27 +845,6 @@ export const ExperienceDetailPage: React.FC<ExperienceDetailPageProps> = ({
                   </ul>
                 </div>
               </div>
-            </section>
-
-            <section className="det-sec">
-              <h2>Puntos de salida</h2>
-              <ul className="puntos">
-                {activePickupPoints.map((p, idx) => (
-                  <li key={p.id}>
-                    <span className="pin pin-salida">{idx + 1}</span>
-                    <div>
-                      <b>{p.nombre}</b>
-                      <small>{p.zona}</small>
-                    </div>
-                    <span className="punto-precio">
-                      {formatGTQ(activeModality.precios[p.id] ?? currentUnitPrice)}
-                    </span>
-                    <button type="button" onClick={() => focusMapPoint(p.id)}>
-                      Ver en el mapa
-                    </button>
-                  </li>
-                ))}
-              </ul>
             </section>
 
             <section className="det-sec">

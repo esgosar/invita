@@ -31,6 +31,8 @@ export interface Host {
   tiktokUrl?: string;
   whatsappNumber?: string;
   websiteUrl?: string;
+  /** Idiomas que habla el guía o la agencia. */
+  idiomas?: string[];
 }
 
 export type ElementType = 'Fuego' | 'Agua' | 'Tierra' | 'Aire' | 'Espíritu';
@@ -68,6 +70,16 @@ export interface Experience {
   cuposTotales: number;
   cuposDisponibles: number;
   dificultad: DifficultyType;
+  /** Nivel de exigencia libre de 0 a 100 (la `dificultad` se deriva de aquí). */
+  exigencia?: number;
+  /** Duración en días cuando la experiencia dura uno o más días. */
+  duracionDias?: number;
+  /** Duración en horas cuando dura menos de un día. */
+  duracionHoras?: number;
+  edadMin?: number;
+  edadMax?: number;
+  /** Qué debe llevar el explorador. */
+  llevar?: string[];
   imagenPrincipal: string;
   galeriaImagenes?: string[];
   seRepite?: boolean;

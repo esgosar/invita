@@ -1,7 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Camera, Upload, X } from 'lucide-react';
+import { Camera, Check, Languages, Plus, Upload, X } from 'lucide-react';
 import type { Host, HostInsignia, HostStatus, HostType } from '../types/cms';
-import { INVITA_IMAGE_PRESETS, validateHostInput } from '../utils/cmsLogic';
+import {
+  INVITA_IMAGE_PRESETS,
+  LANGUAGE_OPTIONS,
+  validateHostInput,
+} from '../utils/cmsLogic';
 import { readAndResizeImageFile } from '../utils/imageUpload';
 import { ResilientImage } from './ResilientImage';
 import { SmartNumberInput } from './SmartNumberInput';
@@ -28,6 +32,7 @@ const EMPTY_HOST = (): Omit<Host, 'id'> => ({
   tiktokUrl: '',
   whatsappNumber: '',
   websiteUrl: '',
+  idiomas: ['Español'],
 });
 
 export const HostFormModal: React.FC<HostFormModalProps> = ({
@@ -44,6 +49,7 @@ export const HostFormModal: React.FC<HostFormModalProps> = ({
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [uploadNotice, setUploadNotice] = useState('');
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [customLang, setCustomLang] = useState('');
 
   useEffect(() => {
     if (!isOpen) return;
@@ -52,11 +58,13 @@ export const HostFormModal: React.FC<HostFormModalProps> = ({
         ? {
             ...EMPTY_HOST(),
             ...initialHost,
+            idiomas: Array.isArray(initialHost.idiomas) ? [...initialHost.idiomas] : ['Español'],
           }
         : EMPTY_HOST(),
     );
     setErrors({});
     setUploadNotice('');
+    setCustomLang('');
   }, [isOpen, initialHost]);
 
   if (!isOpen) return null;
@@ -363,6 +371,75 @@ export const HostFormModal: React.FC<HostFormModalProps> = ({
                 {errors.especialidad}
               </p>
             )}
+          </div>
+
+          <div>
+            <span className="flex items-center gap-1.5 text-xs font-bold text-[#0F291E] mb-1">
+              <Languages className="w-3.5 h-3.5" aria-hidden="true" />
+              ¿Qué idiomas habla? ({(form.idiomas || []).length})
+            </span>
+            <div className="flex flex-wrap gap-1.5" role="group" aria-label="Idiomas que habla">
+              {Array.from(new Set([...LANGUAGE_OPTIONS, ...(form.idiomas || [])])).map((lang) => {
+                const active = (form.idiomas || []).includes(lang);
+                return (
+                  <button
+                    key={lang}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() =>
+                      setForm({
+                        ...form,
+                        idiomas: active
+                          ? (form.idiomas || []).filter((l) => l !== lang)
+                          : [...(form.idiomas || []), lang],
+                      })
+                    }
+                    className={`inline-flex items-center gap-1 px-2.5 h-8 rounded-full border text-xs font-semibold transition-colors ${
+                      active
+                        ? 'bg-[#0F291E] text-white border-[#0F291E]'
+                        : 'bg-white text-[#334155] border-[#CBD5E1] hover:border-[#0F291E]/50'
+                    }`}
+                  >
+                    {active && <Check className="w-3 h-3" aria-hidden="true" />}
+                    {lang}
+                  </button>
+                );
+              })}
+            </div>
+            <div className="flex gap-2 mt-2">
+              <input
+                type="text"
+                value={customLang}
+                onChange={(e) => setCustomLang(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    const t = customLang.trim();
+                    if (t && !(form.idiomas || []).includes(t)) {
+                      setForm({ ...form, idiomas: [...(form.idiomas || []), t] });
+                    }
+                    setCustomLang('');
+                  }
+                }}
+                placeholder="¿Otro idioma? Escribilo y presioná Enter"
+                aria-label="Agregar otro idioma"
+                className="flex-1 min-w-0 h-9 px-3 rounded-lg border border-[#CBD5E1] text-sm focus:outline-none focus:border-[#0F291E]"
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  const t = customLang.trim();
+                  if (t && !(form.idiomas || []).includes(t)) {
+                    setForm({ ...form, idiomas: [...(form.idiomas || []), t] });
+                  }
+                  setCustomLang('');
+                }}
+                className="inline-flex items-center gap-1 px-3 h-9 rounded-lg bg-[#F6F5F1] border border-[#CBD5E1] text-xs font-semibold text-[#0F291E] hover:bg-[#EAE8E0]"
+              >
+                <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                Agregar
+              </button>
+            </div>
           </div>
 
           <div className="grid grid-cols-2 gap-3">

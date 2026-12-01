@@ -1,17 +1,33 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Bus, CalendarDays, Check, Clock, MapPin, Plus, Trash2, X } from 'lucide-react';
+import {
+  AlertCircle,
+  Backpack,
+  Bus,
+  CalendarDays,
+  Check,
+  Clock,
+  MapPin,
+  Minus,
+  Plus,
+  Trash2,
+  X,
+} from 'lucide-react';
 import type {
   ElementType,
   Experience,
   Host,
 } from '../types/cms';
 import {
-  DIFFICULTY_LEVELS,
+  buildDurationLabel,
+  describeExigencia,
+  difficultyFromScore,
   ELEMENT_ORDER,
   ELEMENTS_META,
   findReusedImages,
+  getExigenciaScore,
   getExperienceElements,
   isDurationLessThanOneDay,
+  parseDurationText,
   normalizeCollaborationState,
   normalizeExperienceExtras,
   validateExperienceInput,
@@ -45,10 +61,16 @@ const EMPTY_FORM = (): Omit<Experience, 'id'> => ({
   puntosSalida: [],
   precioGTQ: 550,
   fechaSalida: '2026-12-28',
-  duracion: '2 días / 1 noche',
+  duracion: '1 día',
+  duracionDias: 1,
+  duracionHoras: 3,
   cuposTotales: 12,
   cuposDisponibles: 12,
   dificultad: 'Intermedio',
+  exigencia: 50,
+  edadMin: undefined,
+  edadMax: undefined,
+  llevar: ['Agua pura', 'Bloqueador solar'],
   imagenPrincipal: '',
   galeriaImagenes: [],
   seRepite: false,
@@ -108,6 +130,135 @@ const YesNo: React.FC<{
   </div>
 );
 
+const Stepper: React.FC<{
+  id: string;
+  value: number;
+  min: number;
+  max: number;
+  onChange: (next: number) => void;
+  unit: (n: number) => string;
+}> = ({ id, value, min, max, onChange, unit }) => {
+  const clamp = (n: number) => Math.min(max, Math.max(min, Math.round(n)));
+  return (
+    <div className="inline-flex items-center gap-2">
+      <button
+        type="button"
+        onClick={() => onChange(clamp(value - 1))}
+        disabled={value <= min}
+        aria-label="Restar uno"
+        className="w-9 h-9 rounded-lg border border-[#CBD5E1] bg-white grid place-items-center text-[#0F291E] hover:bg-[#F1F5F9] disabled:opacity-40"
+      >
+        <Minus className="w-4 h-4" />
+      </button>
+      <input
+        id={id}
+        type="number"
+        inputMode="numeric"
+        min={min}
+        max={max}
+        value={value}
+        onChange={(e) => {
+          const n = Number(e.target.value);
+          if (Number.isFinite(n)) onChange(clamp(n));
+        }}
+        className="w-16 h-9 text-center rounded-lg border border-[#CBD5E1] text-sm font-bold tabular-nums focus:outline-none focus:border-[#0F291E]"
+      />
+      <button
+        type="button"
+        onClick={() => onChange(clamp(value + 1))}
+        disabled={value >= max}
+        aria-label="Sumar uno"
+        className="w-9 h-9 rounded-lg border border-[#CBD5E1] bg-white grid place-items-center text-[#0F291E] hover:bg-[#F1F5F9] disabled:opacity-40"
+      >
+        <Plus className="w-4 h-4" />
+      </button>
+      <span className="text-sm text-[#475569]">{unit(value)}</span>
+    </div>
+  );
+};
+
+const ListEditor: React.FC<{
+  id: string;
+  items: string[];
+  onChange: (next: string[]) => void;
+  placeholder: string;
+}> = ({ id, items, onChange, placeholder }) => {
+  const [draft, setDraft] = useState('');
+  const add = () => {
+    const t = draft.trim();
+    if (!t) return;
+    if (!items.some((i) => i.toLowerCase() === t.toLowerCase())) onChange([...items, t]);
+    setDraft('');
+  };
+  return (
+    <div className="space-y-2">
+      <div className="flex gap-2">
+        <input
+          id={id}
+          type="text"
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              add();
+            }
+          }}
+          placeholder={placeholder}
+          className="flex-1 min-w-0 h-9 px-3 rounded-lg border border-[#CBD5E1] text-sm focus:outline-none focus:border-[#0F291E]"
+        />
+        <button
+          type="button"
+          onClick={add}
+          className="inline-flex items-center gap-1 px-3 h-9 rounded-lg bg-[#F6F5F1] border border-[#CBD5E1] text-xs font-semibold text-[#0F291E] hover:bg-[#EAE8E0]"
+        >
+          <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+          Agregar
+        </button>
+      </div>
+      {items.length > 0 && (
+        <ul className="flex flex-wrap gap-2">
+          {items.map((item, idx) => (
+            <li
+              key={`${item}-${idx}`}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#F6F5F1] border border-[#E5E3DC] text-xs text-[#334155]"
+            >
+              <span>{item}</span>
+              <button
+                type="button"
+                onClick={() => onChange(items.filter((_, i) => i !== idx))}
+                aria-label={`Eliminar ${item}`}
+                className="text-[#64748B] hover:text-[#DC2626]"
+              >
+                <Trash2 className="w-3 h-3" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+};
+
+/** Dónde está cada campo, para llevar al usuario a lo primero que falta. */
+const ERROR_TARGET: Record<string, string> = {
+  titulo: 'exp-titulo',
+  elementos: 'exp-elementos',
+  destino: 'exp-destino-search',
+  puntosSalida: 'exp-salida-search',
+  precioGTQ: 'exp-precio',
+  fechaSalida: 'exp-fecha',
+  cuposTotales: 'exp-cupos-totales',
+  cuposDisponibles: 'exp-cupos-disp',
+  edad: 'exp-edad-min',
+  duracion: 'exp-duracion-box',
+  horariosDisponibles: 'exp-duracion-box',
+  fechasRepeticion: 'exp-repite-box',
+  imagenPrincipal: 'exp-fotos',
+  descripcion: 'exp-descripcion',
+  anfitrionesIds: 'exp-anfitriones',
+};
+
 export const ExperienceFormModal: React.FC<ExperienceFormModalProps> = ({
   isOpen,
   initialExperience,
@@ -120,10 +271,9 @@ export const ExperienceFormModal: React.FC<ExperienceFormModalProps> = ({
   const [form, setForm] = useState<Omit<Experience, 'id'> & { id?: string }>(
     EMPTY_FORM(),
   );
-  const [newIncludeItem, setNewIncludeItem] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
-  const [subDayOverridden, setSubDayOverridden] = useState(false);
+  const [showAllErrors, setShowAllErrors] = useState(false);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -155,21 +305,29 @@ export const ExperienceFormModal: React.FC<ExperienceFormModalProps> = ({
           ? initialExperience.puntosSalida.map((p) => ({ ...p }))
           : [],
         incluyeTransporte: Boolean(initialExperience.incluyeTransporte),
+        exigencia: getExigenciaScore(initialExperience),
+        duracionDias:
+          initialExperience.duracionDias ??
+          parseDurationText(initialExperience.duracion).dias ??
+          1,
+        duracionHoras:
+          initialExperience.duracionHoras ??
+          parseDurationText(initialExperience.duracion).horas ??
+          3,
+        llevar: Array.isArray(initialExperience.llevar) ? [...initialExperience.llevar] : [],
         incluye: [...initialExperience.incluye],
         anfitrionesIds: normalized.anfitrionesIds,
         invitacionesPendientesIds: normalized.invitacionesPendientesIds,
       });
-      setSubDayOverridden(initialExperience.esMenorAUnDia !== undefined);
     } else {
       const fresh = EMPTY_FORM();
       if (lockedHostId) {
         fresh.anfitrionesIds = [lockedHostId];
       }
       setForm(fresh);
-      setSubDayOverridden(false);
     }
-    setNewIncludeItem('');
     setErrors({});
+    setShowAllErrors(false);
   }, [isOpen, initialExperience, lockedHostId]);
 
   const currentId = form.id;
@@ -211,65 +369,93 @@ export const ExperienceFormModal: React.FC<ExperienceFormModalProps> = ({
     setErrors({ ...errors, elementos: '' });
   };
 
-  const difficultyIndex = Math.max(
-    0,
-    DIFFICULTY_LEVELS.findIndex((d) => d.value === form.dificultad),
-  );
+  const exigencia = getExigenciaScore(form);
+  const lessThanDay = Boolean(form.esMenorAUnDia);
+  const duracionLabel = buildDurationLabel(lessThanDay, form.duracionDias, form.duracionHoras);
 
-  const handleAddInclude = () => {
-    const trimmed = newIncludeItem.trim();
-    if (!trimmed) return;
-    setForm((prev) => ({ ...prev, incluye: [...prev.incluye, trimmed] }));
-    setNewIncludeItem('');
-  };
-
-  const handleRemoveInclude = (index: number) => {
-    setForm((prev) => ({
-      ...prev,
-      incluye: prev.incluye.filter((_, idx) => idx !== index),
-    }));
-  };
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const buildPayload = () => {
     const normalized = normalizeCollaborationState(
       form.anfitrionesIds,
       form.invitacionesPendientesIds || [],
       lockedHostId,
     );
     const extras = normalizeExperienceExtras(form);
-    const elementos = selectedElements;
     const incluyeTransporte = Boolean(form.incluyeTransporte);
     const { destacada: _d, idealParaGrupo: _g, ...rest } = form;
     void _d;
     void _g;
-    const payload = {
+    const edadMin = Number.isFinite(form.edadMin) ? form.edadMin : undefined;
+    const edadMax = Number.isFinite(form.edadMax) ? form.edadMax : undefined;
+    return {
       ...rest,
       ...extras,
-      elementos,
-      elemento: elementos[0] || form.elemento,
+      elementos: selectedElements,
+      elemento: selectedElements[0] || form.elemento,
+      exigencia,
+      dificultad: difficultyFromScore(exigencia),
+      duracion: duracionLabel,
+      duracionDias: lessThanDay ? undefined : form.duracionDias || 1,
+      duracionHoras: lessThanDay ? form.duracionHoras || 1 : undefined,
+      edadMin,
+      edadMax,
+      llevar: form.llevar || [],
       incluyeTransporte,
       puntosSalida: incluyeTransporte ? form.puntosSalida || [] : [],
       anfitrionesIds: normalized.anfitrionesIds,
       invitacionesPendientesIds: normalized.invitacionesPendientesIds,
     };
+  };
+
+  const validate = (payload: ReturnType<typeof buildPayload>) => {
     const validation = validateExperienceInput(payload);
     const reused = findReusedImages(
       [payload.imagenPrincipal, ...(payload.galeriaImagenes || [])],
       experiences,
       form.id,
     );
-    if (reused.length > 0) {
-      validation.imagenPrincipal =
-        'Hay fotos marcadas como "Repetida" que ya usa otra experiencia. Reemplazalas por fotos originales.';
+    if (reused.length > 0 && !validation.imagenPrincipal) {
+      // Mantener el orden del formulario: las fotos van antes que la descripción
+      const ordered: Record<string, string> = {};
+      for (const [k, v] of Object.entries(validation)) {
+        if (k === 'descripcion' || k === 'anfitrionesIds') {
+          ordered.imagenPrincipal =
+            ordered.imagenPrincipal ||
+            'Hay fotos marcadas como "Repetida". Reemplazalas por fotos originales.';
+        }
+        ordered[k] = v;
+      }
+      ordered.imagenPrincipal =
+        ordered.imagenPrincipal ||
+        'Hay fotos marcadas como "Repetida". Reemplazalas por fotos originales.';
+      return ordered;
     }
-    if (Object.keys(validation).length > 0) {
-      setErrors(validation);
+    return validation;
+  };
+
+  const livePayload = buildPayload();
+  const liveErrors = validate(livePayload);
+  const firstMissing = Object.entries(liveErrors)[0];
+
+  const goToField = (key: string) => {
+    const el = document.getElementById(ERROR_TARGET[key] || '');
+    if (!el) return;
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) {
+      window.setTimeout(() => el.focus({ preventScroll: true }), 350);
+    }
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (firstMissing) {
+      setErrors(liveErrors);
+      setShowAllErrors(true);
+      goToField(firstMissing[0]);
       return;
     }
     setSaving(true);
     try {
-      await onSave(payload);
+      await onSave(livePayload);
       onClose();
     } finally {
       setSaving(false);
@@ -277,26 +463,13 @@ export const ExperienceFormModal: React.FC<ExperienceFormModalProps> = ({
   };
 
   const previewExperience: Experience = {
+    ...livePayload,
     id: form.id || 'preview',
     titulo: form.titulo.trim() || 'Título de tu nueva aventura en Guatemala',
     destino: form.destino.trim() || '¿Dónde será?',
-    elemento: selectedElements[0] || form.elemento,
-    elementos: selectedElements,
     precioGTQ: Number(form.precioGTQ) || 0,
-    fechaSalida: form.fechaSalida,
-    duracion: form.duracion.trim() || 'Por definir',
     cuposTotales: Number(form.cuposTotales) || 1,
     cuposDisponibles: Number(form.cuposDisponibles) || 0,
-    dificultad: form.dificultad,
-    imagenPrincipal: form.imagenPrincipal,
-    galeriaImagenes: form.galeriaImagenes,
-    seRepite: form.seRepite,
-    fechasRepeticion: form.fechasRepeticion,
-    esMenorAUnDia: form.esMenorAUnDia,
-    horariosDisponibles: form.horariosDisponibles,
-    descripcion: form.descripcion,
-    incluye: form.incluye,
-    anfitrionesIds: form.anfitrionesIds,
   };
 
   return (
@@ -356,7 +529,7 @@ export const ExperienceFormModal: React.FC<ExperienceFormModalProps> = ({
                   <Question hint="Podés elegir varios.">
                     ¿Con qué elementos se vive?
                   </Question>
-                  <div className="flex flex-wrap gap-2" role="group" aria-label="Elementos de la experiencia">
+                  <div id="exp-elementos" tabIndex={-1} className="flex flex-wrap gap-2" role="group" aria-label="Elementos de la experiencia">
                     {ELEMENT_ORDER.map((el) => {
                       const active = selectedElements.includes(el);
                       const meta = ELEMENTS_META[el];
@@ -394,39 +567,32 @@ export const ExperienceFormModal: React.FC<ExperienceFormModalProps> = ({
                 </div>
 
                 <div>
-                  <Question htmlFor="exp-dificultad">¿Qué tan exigente es?</Question>
+                  <Question
+                    htmlFor="exp-dificultad"
+                    hint="Mové la barra hasta donde creas. Así lo verán los clientes."
+                  >
+                    ¿Qué tan exigente es?
+                  </Question>
                   <input
                     id="exp-dificultad"
                     type="range"
                     min={0}
-                    max={DIFFICULTY_LEVELS.length - 1}
+                    max={100}
                     step={1}
-                    value={difficultyIndex}
-                    onChange={(e) =>
-                      setForm({
-                        ...form,
-                        dificultad: DIFFICULTY_LEVELS[Number(e.target.value)].value,
-                      })
-                    }
-                    aria-valuetext={`${DIFFICULTY_LEVELS[difficultyIndex].value}: ${DIFFICULTY_LEVELS[difficultyIndex].hint}`}
-                    className="w-full accent-[#EA580C] cursor-pointer"
+                    value={exigencia}
+                    onChange={(e) => setForm({ ...form, exigencia: Number(e.target.value) })}
+                    aria-valuetext={`${describeExigencia(exigencia)}, ${(exigencia / 10).toFixed(1)} de 10`}
+                    className="exig-range w-full cursor-pointer"
                   />
-                  <div className="grid grid-cols-3 text-[11px] font-semibold mt-1">
-                    {DIFFICULTY_LEVELS.map((lvl, idx) => (
-                      <button
-                        key={lvl.value}
-                        type="button"
-                        onClick={() => setForm({ ...form, dificultad: lvl.value })}
-                        className={`${
-                          idx === 0 ? 'text-left' : idx === DIFFICULTY_LEVELS.length - 1 ? 'text-right' : 'text-center'
-                        } ${idx === difficultyIndex ? 'text-[#EA580C]' : 'text-[#64748B] hover:text-[#0F291E]'}`}
-                      >
-                        {lvl.value}
-                      </button>
-                    ))}
+                  <div className="flex justify-between text-[11px] font-semibold text-[#64748B] mt-1.5">
+                    <span>Tranquila</span>
+                    <span>Muy exigente</span>
                   </div>
-                  <p className="text-[11px] text-[#64748B] mt-1">
-                    {DIFFICULTY_LEVELS[difficultyIndex].hint}.
+                  <p className="mt-1 text-sm">
+                    <b className="text-[#0F291E]">{describeExigencia(exigencia)}</b>{' '}
+                    <span className="text-[#64748B] tabular-nums">
+                      · {(exigencia / 10).toFixed(1)}/10
+                    </span>
                   </p>
                 </div>
               </section>
@@ -591,28 +757,45 @@ export const ExperienceFormModal: React.FC<ExperienceFormModalProps> = ({
                 </div>
 
                 <div>
-                  <Question htmlFor="exp-duracion">¿Cuánto dura?</Question>
-                  <input
-                    id="exp-duracion"
-                    type="text"
-                    value={form.duracion}
-                    onChange={(e) => {
-                      const nextDur = e.target.value;
-                      const autoSubDay = !subDayOverridden
-                        ? isDurationLessThanOneDay(nextDur)
-                        : Boolean(form.esMenorAUnDia);
-                      setForm({ ...form, duracion: nextDur, esMenorAUnDia: autoSubDay });
-                      setErrors({ ...errors, duracion: '' });
-                    }}
-                    placeholder="Ej. 3 horas, 45 min o 2 días / 1 noche"
-                    className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1] text-sm focus:outline-none focus:border-[#0F291E]"
-                  />
-                  {errors.duracion && (
-                    <p className="mt-1 text-xs text-[#DC2626]">{errors.duracion}</p>
-                  )}
+                  <Question hint="Dejá vacío el máximo si no hay límite.">
+                    ¿Para qué edades es?
+                  </Question>
+                  <div className="flex items-center gap-2">
+                    <label htmlFor="exp-edad-min" className="text-xs font-semibold text-[#475569]">
+                      Desde
+                    </label>
+                    <SmartNumberInput
+                      id="exp-edad-min"
+                      value={form.edadMin ?? Number.NaN}
+                      onChangeNumber={(n) => {
+                        setForm({ ...form, edadMin: Number.isFinite(n) ? n : undefined });
+                        setErrors({ ...errors, edad: '' });
+                      }}
+                      placeholder="0"
+                      className="w-20 h-10 px-3 rounded-lg border border-[#CBD5E1] text-sm tabular-nums focus:outline-none focus:border-[#0F291E]"
+                    />
+                    <label htmlFor="exp-edad-max" className="text-xs font-semibold text-[#475569]">
+                      hasta
+                    </label>
+                    <SmartNumberInput
+                      id="exp-edad-max"
+                      value={form.edadMax ?? Number.NaN}
+                      onChangeNumber={(n) => {
+                        setForm({ ...form, edadMax: Number.isFinite(n) ? n : undefined });
+                        setErrors({ ...errors, edad: '' });
+                      }}
+                      placeholder="Sin límite"
+                      className="w-24 h-10 px-3 rounded-lg border border-[#CBD5E1] text-sm tabular-nums focus:outline-none focus:border-[#0F291E]"
+                    />
+                    <span className="text-sm text-[#475569]">años</span>
+                  </div>
+                  {errors.edad && <p className="mt-1 text-xs text-[#DC2626]">{errors.edad}</p>}
                 </div>
 
-                <div className="space-y-3 rounded-xl border border-[#E5E3DC] bg-[#FAF9F6] p-3.5">
+                <div
+                  id="exp-duracion-box"
+                  className="space-y-3 rounded-xl border border-[#E5E3DC] bg-[#FAF9F6] p-3.5"
+                >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="inline-flex items-center gap-2 text-xs font-bold text-[#0F291E]">
                       <Clock className="w-4 h-4 text-[#EA580C]" aria-hidden="true" />
@@ -620,27 +803,58 @@ export const ExperienceFormModal: React.FC<ExperienceFormModalProps> = ({
                     </span>
                     <YesNo
                       label="¿Dura menos de un día?"
-                      value={Boolean(form.esMenorAUnDia)}
+                      value={lessThanDay}
                       onChange={(next) => {
-                        setSubDayOverridden(true);
                         setForm({ ...form, esMenorAUnDia: next });
-                        setErrors({ ...errors, horariosDisponibles: '' });
+                        setErrors({ ...errors, horariosDisponibles: '', duracion: '' });
                       }}
                     />
                   </div>
-                  {form.esMenorAUnDia && (
-                    <TimeSlotPickerMenu
-                      selectedSlots={form.horariosDisponibles || []}
-                      onChange={(nextSlots) => {
-                        setForm({ ...form, horariosDisponibles: nextSlots });
-                        setErrors({ ...errors, horariosDisponibles: '' });
-                      }}
-                      error={errors.horariosDisponibles}
-                    />
+                  {lessThanDay ? (
+                    <>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <label htmlFor="exp-horas" className="text-xs font-semibold text-[#475569]">
+                          ¿Cuántas horas dura?
+                        </label>
+                        <Stepper
+                          id="exp-horas"
+                          value={form.duracionHoras || 1}
+                          min={1}
+                          max={23}
+                          onChange={(n) => setForm({ ...form, duracionHoras: n })}
+                          unit={(n) => (n === 1 ? 'hora' : 'horas')}
+                        />
+                      </div>
+                      <TimeSlotPickerMenu
+                        selectedSlots={form.horariosDisponibles || []}
+                        onChange={(nextSlots) => {
+                          setForm({ ...form, horariosDisponibles: nextSlots });
+                          setErrors({ ...errors, horariosDisponibles: '' });
+                        }}
+                        error={errors.horariosDisponibles}
+                      />
+                    </>
+                  ) : (
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <label htmlFor="exp-dias" className="text-xs font-semibold text-[#475569]">
+                        ¿Cuántos días dura?
+                      </label>
+                      <Stepper
+                        id="exp-dias"
+                        value={form.duracionDias || 1}
+                        min={1}
+                        max={60}
+                        onChange={(n) => setForm({ ...form, duracionDias: n })}
+                        unit={(n) => (n === 1 ? 'día' : `días / ${n - 1} ${n - 1 === 1 ? 'noche' : 'noches'}`)}
+                      />
+                    </div>
                   )}
                 </div>
 
-                <div className="space-y-3 rounded-xl border border-[#E5E3DC] bg-[#FAF9F6] p-3.5">
+                <div
+                  id="exp-repite-box"
+                  className="space-y-3 rounded-xl border border-[#E5E3DC] bg-[#FAF9F6] p-3.5"
+                >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="inline-flex items-center gap-2 text-xs font-bold text-[#0F291E]">
                       <CalendarDays className="w-4 h-4 text-[#0F291E]" aria-hidden="true" />
@@ -679,7 +893,7 @@ export const ExperienceFormModal: React.FC<ExperienceFormModalProps> = ({
               </section>
 
               {/* Fotos */}
-              <section className="bg-white rounded-2xl border border-[#E5E3DC] p-5 space-y-3">
+              <section id="exp-fotos" className="bg-white rounded-2xl border border-[#E5E3DC] p-5 space-y-3">
                 <Question>¿Cómo se ve tu experiencia?</Question>
                 <ExperienceGalleryManager
                   coverUrl={form.imagenPrincipal}
@@ -728,59 +942,37 @@ export const ExperienceFormModal: React.FC<ExperienceFormModalProps> = ({
                   )}
                 </div>
 
-                <div className="space-y-2">
-                  <Question htmlFor="exp-incluye">
-                    ¿Qué incluye? ({form.incluye.length})
+                <div>
+                  <Question htmlFor="exp-incluye">¿Qué incluye? ({form.incluye.length})</Question>
+                  <ListEditor
+                    id="exp-incluye"
+                    items={form.incluye}
+                    onChange={(next) => setForm({ ...form, incluye: next })}
+                    placeholder="Ej. Equipo de camping, cena caliente..."
+                  />
+                </div>
+
+                <div>
+                  <Question
+                    htmlFor="exp-llevar"
+                    hint="Lo que cada explorador tiene que traer."
+                  >
+                    <span className="inline-flex items-center gap-1.5">
+                      <Backpack className="w-4 h-4 text-[#EA580C]" aria-hidden="true" />
+                      ¿Qué deben llevar? ({(form.llevar || []).length})
+                    </span>
                   </Question>
-                  <div className="flex gap-2">
-                    <input
-                      id="exp-incluye"
-                      type="text"
-                      value={newIncludeItem}
-                      onChange={(e) => setNewIncludeItem(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') {
-                          e.preventDefault();
-                          handleAddInclude();
-                        }
-                      }}
-                      placeholder="Ej. Equipo de camping, cena caliente..."
-                      className="flex-1 min-w-0 h-9 px-3 rounded-lg border border-[#CBD5E1] text-sm focus:outline-none focus:border-[#0F291E]"
-                    />
-                    <button
-                      type="button"
-                      onClick={handleAddInclude}
-                      className="inline-flex items-center gap-1 px-3 h-9 rounded-lg bg-[#F6F5F1] border border-[#CBD5E1] text-xs font-semibold text-[#0F291E] hover:bg-[#EAE8E0]"
-                    >
-                      <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-                      Agregar
-                    </button>
-                  </div>
-                  {form.incluye.length > 0 && (
-                    <ul className="flex flex-wrap gap-2">
-                      {form.incluye.map((item, idx) => (
-                        <li
-                          key={`${item}-${idx}`}
-                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#F6F5F1] border border-[#E5E3DC] text-xs text-[#334155]"
-                        >
-                          <span>{item}</span>
-                          <button
-                            type="button"
-                            onClick={() => handleRemoveInclude(idx)}
-                            aria-label={`Eliminar ${item}`}
-                            className="text-[#64748B] hover:text-[#DC2626]"
-                          >
-                            <Trash2 className="w-3 h-3" />
-                          </button>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
+                  <ListEditor
+                    id="exp-llevar"
+                    items={form.llevar || []}
+                    onChange={(next) => setForm({ ...form, llevar: next })}
+                    placeholder="Ej. Chumpa, linterna, zapatos de montaña..."
+                  />
                 </div>
               </section>
 
               {/* Anfitriones */}
-              <section className="bg-white rounded-2xl border border-[#E5E3DC] p-5 space-y-3">
+              <section id="exp-anfitriones" className="bg-white rounded-2xl border border-[#E5E3DC] p-5 space-y-3">
                 <Question hint="Podés invitar a otros guías o agencias a colaborar.">
                   ¿Quiénes la guían?
                 </Question>
@@ -822,7 +1014,38 @@ export const ExperienceFormModal: React.FC<ExperienceFormModalProps> = ({
           </div>
           </div>
 
-          <div className="bg-white px-6 py-3.5 border-t border-[#E5E3DC] flex items-center justify-end gap-3 shrink-0">
+          <div className="bg-white px-6 py-3.5 border-t border-[#E5E3DC] flex flex-wrap items-center justify-end gap-3 shrink-0">
+            {firstMissing ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setShowAllErrors(true);
+                  setErrors(liveErrors);
+                  goToField(firstMissing[0]);
+                }}
+                className={`mr-auto inline-flex items-center gap-1.5 min-w-0 text-left text-xs font-semibold rounded-lg px-2.5 py-1.5 ${
+                  showAllErrors
+                    ? 'text-[#B91C1C] bg-[#FEF2F2]'
+                    : 'text-[#92400E] bg-[#FFFBEB]'
+                } hover:underline`}
+                aria-live="polite"
+              >
+                <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span>
+                  Falta: {firstMissing[1]}
+                  {Object.keys(liveErrors).length > 1 && (
+                    <span className="font-normal opacity-80">
+                      {' '}(+{Object.keys(liveErrors).length - 1} más)
+                    </span>
+                  )}
+                </span>
+              </button>
+            ) : (
+              <span className="mr-auto inline-flex items-center gap-1.5 text-xs font-semibold text-[#047857]">
+                <Check className="w-4 h-4" aria-hidden="true" />
+                Todo listo para publicar
+              </span>
+            )}
             <button
               type="button"
               onClick={onClose}

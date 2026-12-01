@@ -219,6 +219,9 @@ export const HostsCmsModule: React.FC<HostsCmsModuleProps> = ({
                             </button>
                             <p className="text-xs text-[#64748B] truncate">
                               {host.especialidad}
+                              {host.idiomas && host.idiomas.length > 0
+                                ? ` · ${host.idiomas.join(', ')}`
+                                : ''}
                             </p>
                             <SocialLinksRow host={host} className="mt-1.5" />
                           </div>

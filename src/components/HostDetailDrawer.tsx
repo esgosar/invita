@@ -77,6 +77,11 @@ export const HostDetailDrawer: React.FC<HostDetailDrawerProps> = ({
               <p className="text-xs font-semibold text-[#0F766E] mt-1">
                 {host.especialidad}
               </p>
+              {host.idiomas && host.idiomas.length > 0 && (
+                <p className="text-xs text-[#475569] mt-0.5">
+                  Habla: {host.idiomas.join(', ')}
+                </p>
+              )}
             </div>
           </div>
 

@@ -2,7 +2,9 @@ import React from 'react';
 import { Calendar } from 'lucide-react';
 import type { Experience, Host } from '../types/cms';
 import {
+  describeExigencia,
   ELEMENTS_META,
+  getExigenciaScore,
   formatDateShort,
   formatGTQ,
   getExperienceElements,
@@ -71,7 +73,7 @@ export const ExperienceCard: React.FC<ExperienceCardProps> = ({
           <span aria-hidden="true">·</span>
           <span>{experience.duracion}</span>
           <span aria-hidden="true">·</span>
-          <span>{experience.dificultad}</span>
+          <span>{describeExigencia(getExigenciaScore(experience))}</span>
         </div>
 
         <h3 className="text-[16px] font-bold leading-snug text-[#111815] line-clamp-2 min-h-[2.75rem]">

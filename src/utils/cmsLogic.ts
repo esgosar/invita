@@ -90,6 +90,85 @@ export const DIFFICULTY_LEVELS: Array<{ value: DifficultyType; hint: string }> =
   { value: 'Exigente', hint: 'Para gente con buena preparación' },
 ];
 
+const LEGACY_DIFFICULTY_SCORE: Record<DifficultyType, number> = {
+  Principiante: 20,
+  Intermedio: 50,
+  Exigente: 85,
+};
+
+/** Nivel de exigencia (0-100) de una experiencia, compatible con datos viejos. */
+export function getExigenciaScore(exp: Pick<Experience, 'exigencia' | 'dificultad'>): number {
+  if (typeof exp.exigencia === 'number' && Number.isFinite(exp.exigencia)) {
+    return Math.min(100, Math.max(0, Math.round(exp.exigencia)));
+  }
+  return LEGACY_DIFFICULTY_SCORE[exp.dificultad] ?? 50;
+}
+
+export function difficultyFromScore(score: number): DifficultyType {
+  if (score < 34) return 'Principiante';
+  if (score < 67) return 'Intermedio';
+  return 'Exigente';
+}
+
+/** Texto amigable del nivel para mostrar a clientes. */
+export function describeExigencia(score: number): string {
+  if (score < 15) return 'Muy tranquila';
+  if (score < 34) return 'Tranquila';
+  if (score < 50) return 'Moderada';
+  if (score < 67) return 'Algo exigente';
+  if (score < 85) return 'Exigente';
+  return 'Muy exigente';
+}
+
+export function buildDurationLabel(
+  lessThanDay: boolean,
+  dias: number | undefined,
+  horas: number | undefined,
+): string {
+  if (lessThanDay) {
+    const h = Math.max(1, Math.round(Number(horas) || 1));
+    return h === 1 ? '1 hora' : `${h} horas`;
+  }
+  const d = Math.max(1, Math.round(Number(dias) || 1));
+  if (d === 1) return '1 día';
+  const noches = d - 1;
+  return `${d} días / ${noches} ${noches === 1 ? 'noche' : 'noches'}`;
+}
+
+/** Infiere días/horas desde un texto libre viejo ("2 días / 1 noche", "3 horas"). */
+export function parseDurationText(text: string): { dias?: number; horas?: number } {
+  const t = (text || '').toLowerCase();
+  const d = t.match(/(\d+)\s*d[ií]a/);
+  const h = t.match(/(\d+)\s*(h|hora)/);
+  return {
+    dias: d ? Number(d[1]) : undefined,
+    horas: h ? Number(h[1]) : undefined,
+  };
+}
+
+export function formatAgeRange(min?: number, max?: number): string {
+  const lo = typeof min === 'number' && min > 0 ? min : undefined;
+  const hi = typeof max === 'number' && max > 0 ? max : undefined;
+  if (lo !== undefined && hi !== undefined) return `De ${lo} a ${hi} años`;
+  if (lo !== undefined) return `Desde ${lo} años`;
+  if (hi !== undefined) return `Hasta ${hi} años`;
+  return 'Todas las edades';
+}
+
+export const LANGUAGE_OPTIONS = [
+  'Español',
+  'Inglés',
+  'Kaqchikel',
+  "K'iche'",
+  'Tz\'utujil',
+  "Q'eqchi'",
+  'Mam',
+  'Francés',
+  'Alemán',
+  'Italiano',
+  'Portugués',
+];
+
 /** Imágenes que ya usa otra experiencia (para evitar reutilizarlas). */
 export function findReusedImages(
   images: string[],
@@ -476,65 +555,82 @@ export function normalizeExperienceExtras(
   };
 }
 
+/**
+ * Valida una experiencia. Los errores se devuelven en el mismo orden en que
+ * aparecen los campos en el formulario, así el primero es "lo primero que falta".
+ */
 export function validateExperienceInput(
   input: Partial<Experience>,
 ): Record<string, string> {
   const errors: Record<string, string> = {};
   if (!input.titulo || input.titulo.trim().length < 4) {
-    errors.titulo = 'El título debe tener al menos 4 caracteres.';
-  }
-  if (!input.destino || input.destino.trim().length < 2) {
-    errors.destino = 'Contanos dónde será: buscalo o marcalo en el mapa.';
-  }
-  if (!input.fechaSalida || !input.fechaSalida.trim()) {
-    errors.fechaSalida = 'Seleccioná la fecha de salida.';
-  }
-  if (!input.duracion || !input.duracion.trim()) {
-    errors.duracion = 'Indicá la duración de la ruta.';
-  }
-  const precio = Number(input.precioGTQ);
-  if (Number.isNaN(precio) || precio <= 0) {
-    errors.precioGTQ = 'Ingresá un precio válido en Quetzales (mayor a Q 0).';
-  }
-  const totales = Number(input.cuposTotales);
-  const disponibles = Number(input.cuposDisponibles);
-  if (Number.isNaN(totales) || totales < 1) {
-    errors.cuposTotales = 'Debe haber al menos 1 cupo total.';
-  }
-  if (Number.isNaN(disponibles) || disponibles < 0 || disponibles > totales) {
-    errors.cuposDisponibles = 'Los cupos disponibles deben estar entre 0 y el total.';
-  }
-  if (!input.imagenPrincipal || !input.imagenPrincipal.trim()) {
-    errors.imagenPrincipal = 'Subí una foto original para la portada.';
+    errors.titulo = 'Ponele un nombre a tu experiencia (mínimo 4 letras).';
   }
   if (Array.isArray(input.elementos) && input.elementos.length === 0) {
     errors.elementos = 'Elegí al menos un elemento.';
   }
+  if (!input.destino || input.destino.trim().length < 2) {
+    errors.destino = 'Contanos dónde será: buscalo o marcalo en el mapa.';
+  }
   if (input.incluyeTransporte) {
     const puntos = Array.isArray(input.puntosSalida) ? input.puntosSalida : [];
     if (puntos.length === 0) {
-      errors.puntosSalida = 'Agregá al menos un punto de salida.';
+      errors.puntosSalida = 'Agregá al menos un punto de salida del transporte.';
     }
   }
-  if (!input.descripcion || input.descripcion.trim().length < 15) {
-    errors.descripcion = 'Escribí una descripción de al menos 15 caracteres.';
+  const precio = Number(input.precioGTQ);
+  if (Number.isNaN(precio) || precio <= 0) {
+    errors.precioGTQ = 'Indicá cuánto cobrarás (mayor a Q 0).';
   }
-  if (!Array.isArray(input.anfitrionesIds) || input.anfitrionesIds.length === 0) {
-    errors.anfitrionesIds = 'Asigná al menos un anfitrión o guía verificado a esta salida.';
+  if (!input.fechaSalida || !input.fechaSalida.trim()) {
+    errors.fechaSalida = 'Elegí cuándo sale.';
   }
+  const totales = Number(input.cuposTotales);
+  const disponibles = Number(input.cuposDisponibles);
+  if (Number.isNaN(totales) || totales < 1) {
+    errors.cuposTotales = 'Indicá cuántas personas pueden ir (mínimo 1).';
+  }
+  if (Number.isNaN(disponibles) || disponibles < 0 || disponibles > totales) {
+    errors.cuposDisponibles = 'Los lugares libres deben estar entre 0 y el total.';
+  }
+  const edadMin = input.edadMin;
+  const edadMax = input.edadMax;
   if (
-    input.seRepite &&
-    (!Array.isArray(input.fechasRepeticion) || input.fechasRepeticion.length === 0)
+    (typeof edadMin === 'number' && (edadMin < 0 || edadMin > 99)) ||
+    (typeof edadMax === 'number' && (edadMax < 1 || edadMax > 120))
   ) {
-    errors.fechasRepeticion =
-      'Seleccioná al menos un día en el calendario para repetir esta experiencia.';
+    errors.edad = 'Revisá el rango de edad.';
+  } else if (
+    typeof edadMin === 'number' &&
+    typeof edadMax === 'number' &&
+    edadMax > 0 &&
+    edadMin > edadMax
+  ) {
+    errors.edad = 'La edad mínima no puede ser mayor que la máxima.';
+  }
+  if (!input.duracion || !input.duracion.trim()) {
+    errors.duracion = 'Indicá cuánto dura.';
   }
   if (
     input.esMenorAUnDia &&
     (!Array.isArray(input.horariosDisponibles) || input.horariosDisponibles.length === 0)
   ) {
-    errors.horariosDisponibles =
-      'Elegí al menos un horario disponible para experiencias de menos de un día.';
+    errors.horariosDisponibles = 'Elegí al menos un horario disponible.';
+  }
+  if (
+    input.seRepite &&
+    (!Array.isArray(input.fechasRepeticion) || input.fechasRepeticion.length === 0)
+  ) {
+    errors.fechasRepeticion = 'Marcá en el calendario qué días se repite.';
+  }
+  if (!input.imagenPrincipal || !input.imagenPrincipal.trim()) {
+    errors.imagenPrincipal = 'Subí una foto original para la portada.';
+  }
+  if (!input.descripcion || input.descripcion.trim().length < 15) {
+    errors.descripcion = 'Contá cómo es la experiencia (mínimo 15 letras).';
+  }
+  if (!Array.isArray(input.anfitrionesIds) || input.anfitrionesIds.length === 0) {
+    errors.anfitrionesIds = 'Elegí quién guía la experiencia.';
   }
   return errors;
 }
