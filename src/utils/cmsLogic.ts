@@ -311,6 +311,129 @@ export function validateHostInput(input: Partial<Host>): Record<string, string> 
   return errors;
 }
 
+export const DEFAULT_SERVICE_TIME_SLOTS: string[] = [
+  '05:30 am',
+  '06:00 am',
+  '07:00 am',
+  '08:00 am',
+  '09:00 am',
+  '10:00 am',
+  '11:00 am',
+  '12:00 pm',
+  '01:00 pm',
+  '02:00 pm',
+  '03:00 pm',
+  '04:00 pm',
+  '05:00 pm',
+  '06:00 pm',
+  '07:00 pm',
+];
+
+export function isDurationLessThanOneDay(duracion: string): boolean {
+  const normalized = (duracion ?? '')
+    .trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+  if (!normalized) return false;
+  if (/medio\s*dia/.test(normalized)) {
+    return true;
+  }
+  if (/\b(dia|dias|noche|noches|semana|semanas)\b/.test(normalized)) {
+    return false;
+  }
+  return /\b(min|mins|minuto|minutos|h|hr|hrs|hora|horas)\b|\d+\s*(h|hr|hrs|m|min)\b/.test(
+    normalized,
+  );
+}
+
+export function format24hTo12h(hhmm: string): string {
+  const match = /^(\d{1,2}):(\d{2})$/.exec((hhmm ?? '').trim());
+  if (!match) return '';
+  const hour24 = Number(match[1]);
+  const minute = Number(match[2]);
+  if (hour24 < 0 || hour24 > 23 || minute < 0 || minute > 59) return '';
+  const period = hour24 >= 12 ? 'pm' : 'am';
+  const hour12 = hour24 % 12 === 0 ? 12 : hour24 % 12;
+  return `${String(hour12).padStart(2, '0')}:${String(minute).padStart(2, '0')} ${period}`;
+}
+
+export function parseTimeSlotMinutes(slot: string): number {
+  const match = /^(\d{1,2}):(\d{2})\s*(am|pm)$/i.exec((slot ?? '').trim());
+  if (!match) return Number.MAX_SAFE_INTEGER;
+  let hour = Number(match[1]);
+  const minute = Number(match[2]);
+  const period = match[3].toLowerCase();
+  if (period === 'am') {
+    if (hour === 12) hour = 0;
+  } else if (hour !== 12) {
+    hour += 12;
+  }
+  return hour * 60 + minute;
+}
+
+export function sortTimeSlots(slots: string[]): string[] {
+  const unique = Array.from(
+    new Set(
+      slots
+        .map((s) => (typeof s === 'string' ? s.trim() : ''))
+        .filter((s) => s.length > 0),
+    ),
+  );
+  return unique.sort((a, b) => parseTimeSlotMinutes(a) - parseTimeSlotMinutes(b));
+}
+
+export function normalizeExperienceExtras(
+  input: Pick<
+    Partial<Experience>,
+    | 'imagenPrincipal'
+    | 'galeriaImagenes'
+    | 'seRepite'
+    | 'fechasRepeticion'
+    | 'esMenorAUnDia'
+    | 'horariosDisponibles'
+  >,
+): {
+  galeriaImagenes: string[];
+  seRepite: boolean;
+  fechasRepeticion: string[];
+  esMenorAUnDia: boolean;
+  horariosDisponibles: string[];
+} {
+  const cover = (input.imagenPrincipal ?? '').trim();
+  const galeriaImagenes = Array.from(
+    new Set(
+      (Array.isArray(input.galeriaImagenes) ? input.galeriaImagenes : [])
+        .map((u) => (typeof u === 'string' ? u.trim() : ''))
+        .filter((u) => u.length > 0 && u !== cover),
+    ),
+  );
+
+  const seRepite = Boolean(input.seRepite);
+  const fechasRepeticion = seRepite
+    ? Array.from(
+        new Set(
+          (Array.isArray(input.fechasRepeticion) ? input.fechasRepeticion : [])
+            .map((d) => (typeof d === 'string' ? d.trim() : ''))
+            .filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)),
+        ),
+      ).sort()
+    : [];
+
+  const esMenorAUnDia = Boolean(input.esMenorAUnDia);
+  const horariosDisponibles = esMenorAUnDia
+    ? sortTimeSlots(Array.isArray(input.horariosDisponibles) ? input.horariosDisponibles : [])
+    : [];
+
+  return {
+    galeriaImagenes,
+    seRepite,
+    fechasRepeticion,
+    esMenorAUnDia,
+    horariosDisponibles,
+  };
+}
+
 export function validateExperienceInput(
   input: Partial<Experience>,
 ): Record<string, string> {
@@ -348,6 +471,20 @@ export function validateExperienceInput(
   if (!Array.isArray(input.anfitrionesIds) || input.anfitrionesIds.length === 0) {
     errors.anfitrionesIds = 'Asigná al menos un anfitrión o guía verificado a esta salida.';
   }
+  if (
+    input.seRepite &&
+    (!Array.isArray(input.fechasRepeticion) || input.fechasRepeticion.length === 0)
+  ) {
+    errors.fechasRepeticion =
+      'Seleccioná al menos un día en el calendario para repetir esta experiencia.';
+  }
+  if (
+    input.esMenorAUnDia &&
+    (!Array.isArray(input.horariosDisponibles) || input.horariosDisponibles.length === 0)
+  ) {
+    errors.horariosDisponibles =
+      'Elegí al menos un horario disponible para experiencias de menos de un día.';
+  }
   return errors;
 }
 
@@ -360,6 +497,11 @@ export function buildDuplicateExperience(
     id: newId,
     titulo: `${source.titulo} (Nueva salida)`,
     cuposDisponibles: source.cuposTotales,
+    galeriaImagenes: source.galeriaImagenes ? [...source.galeriaImagenes] : undefined,
+    fechasRepeticion: source.fechasRepeticion ? [...source.fechasRepeticion] : undefined,
+    horariosDisponibles: source.horariosDisponibles
+      ? [...source.horariosDisponibles]
+      : undefined,
     incluye: [...source.incluye],
     anfitrionesIds: [...source.anfitrionesIds],
     invitacionesPendientesIds: [],

@@ -16,6 +16,7 @@ interface CheckoutModalProps {
   modality: ExperienceModality;
   pickupPoint: PickupPoint;
   departureDate: Date;
+  timeSlot?: string;
   personas: number;
   unitPrice: number;
   cancellationPolicy: string;
@@ -71,6 +72,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   modality,
   pickupPoint,
   departureDate,
+  timeSlot,
   personas,
   unitPrice,
   cancellationPolicy,
@@ -209,7 +211,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
     onToast?.('Copiado');
   };
 
-  const whatsappSummary = `¡Hola! Reservé "${experience.titulo}" con ${hostNames} para el ${formatLongDate(departureDate)} (${effectivePersonas} ${effectivePersonas === 1 ? 'persona' : 'personas'}). Código ${bookingCode}.`;
+  const whatsappSummary = `¡Hola! Reservé "${experience.titulo}" con ${hostNames} para el ${formatLongDate(departureDate)}${timeSlot ? ` a las ${timeSlot}` : ''} (${effectivePersonas} ${effectivePersonas === 1 ? 'persona' : 'personas'}). Código ${bookingCode}.`;
 
   return (
     <div
@@ -667,6 +669,12 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                 <span>Fecha</span>
                 <b>{formatLongDate(departureDate)}</b>
               </li>
+              {timeSlot && (
+                <li>
+                  <span>Horario</span>
+                  <b>{timeSlot}</b>
+                </li>
+              )}
               <li>
                 <span>Modalidad</span>
                 <b>{modality.nombre}</b>

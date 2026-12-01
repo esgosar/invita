@@ -1,5 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { Plus, Trash2, Upload, X } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { CalendarDays, Clock, Plus, Trash2, X } from 'lucide-react';
 import type {
   DifficultyType,
   ElementType,
@@ -8,14 +8,17 @@ import type {
 } from '../types/cms';
 import {
   ELEMENT_ORDER,
-  INVITA_IMAGE_PRESETS,
+  isDurationLessThanOneDay,
   normalizeCollaborationState,
+  normalizeExperienceExtras,
   validateExperienceInput,
 } from '../utils/cmsLogic';
-import { readAndResizeImageFile } from '../utils/imageUpload';
 import { ExperienceCard } from './ExperienceCard';
+import { ExperienceGalleryManager } from './ExperienceGalleryManager';
 import { MultiHostSelector } from './MultiHostSelector';
+import { RepeatCalendarPicker } from './RepeatCalendarPicker';
 import { SmartNumberInput } from './SmartNumberInput';
+import { TimeSlotPickerMenu } from './TimeSlotPickerMenu';
 
 interface ExperienceFormModalProps {
   isOpen: boolean;
@@ -37,6 +40,11 @@ const EMPTY_FORM = (): Omit<Experience, 'id'> => ({
   cuposDisponibles: 12,
   dificultad: 'Intermedio',
   imagenPrincipal: '/img/acatenango.webp',
+  galeriaImagenes: [],
+  seRepite: false,
+  fechasRepeticion: [],
+  esMenorAUnDia: false,
+  horariosDisponibles: [],
   descripcion: '',
   incluye: ['Transporte ida y vuelta', 'Guías certificados'],
   anfitrionesIds: [],
@@ -59,8 +67,7 @@ export const ExperienceFormModal: React.FC<ExperienceFormModalProps> = ({
   const [newIncludeItem, setNewIncludeItem] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
-  const [uploadingPhoto, setUploadingPhoto] = useState(false);
-  const expFileInputRef = useRef<HTMLInputElement | null>(null);
+  const [subDayOverridden, setSubDayOverridden] = useState(false);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -70,52 +77,41 @@ export const ExperienceFormModal: React.FC<ExperienceFormModalProps> = ({
         initialExperience.invitacionesPendientesIds || [],
         lockedHostId,
       );
+      const inferredSubDay =
+        initialExperience.esMenorAUnDia !== undefined
+          ? initialExperience.esMenorAUnDia
+          : isDurationLessThanOneDay(initialExperience.duracion);
       setForm({
         ...initialExperience,
+        galeriaImagenes: Array.isArray(initialExperience.galeriaImagenes)
+          ? [...initialExperience.galeriaImagenes]
+          : [],
+        seRepite: Boolean(initialExperience.seRepite),
+        fechasRepeticion: Array.isArray(initialExperience.fechasRepeticion)
+          ? [...initialExperience.fechasRepeticion]
+          : [],
+        esMenorAUnDia: inferredSubDay,
+        horariosDisponibles: Array.isArray(initialExperience.horariosDisponibles)
+          ? [...initialExperience.horariosDisponibles]
+          : [],
         incluye: [...initialExperience.incluye],
         anfitrionesIds: normalized.anfitrionesIds,
         invitacionesPendientesIds: normalized.invitacionesPendientesIds,
       });
+      setSubDayOverridden(initialExperience.esMenorAUnDia !== undefined);
     } else {
       const fresh = EMPTY_FORM();
       if (lockedHostId) {
         fresh.anfitrionesIds = [lockedHostId];
       }
       setForm(fresh);
+      setSubDayOverridden(false);
     }
     setNewIncludeItem('');
     setErrors({});
   }, [isOpen, initialExperience, lockedHostId]);
 
   if (!isOpen) return null;
-
-  const experiencePresets = INVITA_IMAGE_PRESETS.filter(
-    (p) => p.category === 'experience',
-  );
-
-  const handleExpPhotoChange = async (
-    e: React.ChangeEvent<HTMLInputElement>,
-  ) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setUploadingPhoto(true);
-    try {
-      const dataUrl = await readAndResizeImageFile(file, 960);
-      setForm((prev) => ({ ...prev, imagenPrincipal: dataUrl }));
-      setErrors((prev) => ({ ...prev, imagenPrincipal: '' }));
-    } catch (err) {
-      setErrors((prev) => ({
-        ...prev,
-        imagenPrincipal:
-          err instanceof Error
-            ? err.message
-            : 'No se pudo procesar la imagen.',
-      }));
-    } finally {
-      setUploadingPhoto(false);
-      e.target.value = '';
-    }
-  };
 
   const handleAddInclude = () => {
     const trimmed = newIncludeItem.trim();
@@ -138,8 +134,10 @@ export const ExperienceFormModal: React.FC<ExperienceFormModalProps> = ({
       form.invitacionesPendientesIds || [],
       lockedHostId,
     );
+    const extras = normalizeExperienceExtras(form);
     const payload = {
       ...form,
+      ...extras,
       anfitrionesIds: normalized.anfitrionesIds,
       invitacionesPendientesIds: normalized.invitacionesPendientesIds,
     };
@@ -169,6 +167,11 @@ export const ExperienceFormModal: React.FC<ExperienceFormModalProps> = ({
     cuposDisponibles: Number(form.cuposDisponibles) || 0,
     dificultad: form.dificultad,
     imagenPrincipal: form.imagenPrincipal,
+    galeriaImagenes: form.galeriaImagenes,
+    seRepite: form.seRepite,
+    fechasRepeticion: form.fechasRepeticion,
+    esMenorAUnDia: form.esMenorAUnDia,
+    horariosDisponibles: form.horariosDisponibles,
     descripcion: form.descripcion,
     incluye: form.incluye,
     anfitrionesIds: form.anfitrionesIds,
@@ -403,94 +406,155 @@ export const ExperienceFormModal: React.FC<ExperienceFormModalProps> = ({
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label
-                    htmlFor="exp-duracion"
-                    className="block text-xs font-bold text-[#0F291E] mb-1"
-                  >
-                    Duración
+              {/* Duración y horario de servicio (< 1 día) */}
+              <div className="space-y-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
+                  <div>
+                    <label
+                      htmlFor="exp-duracion"
+                      className="block text-xs font-bold text-[#0F291E] mb-1"
+                    >
+                      Duración
+                    </label>
+                    <input
+                      id="exp-duracion"
+                      type="text"
+                      value={form.duracion}
+                      onChange={(e) => {
+                        const nextDur = e.target.value;
+                        const autoSubDay = !subDayOverridden
+                          ? isDurationLessThanOneDay(nextDur)
+                          : Boolean(form.esMenorAUnDia);
+                        setForm({
+                          ...form,
+                          duracion: nextDur,
+                          esMenorAUnDia: autoSubDay,
+                        });
+                        setErrors({ ...errors, duracion: '' });
+                      }}
+                      placeholder="Ej. 3 horas, 45 min o 2 días / 1 noche"
+                      className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1] text-sm focus:outline-none focus:border-[#0F291E]"
+                    />
+                    {errors.duracion && (
+                      <p className="mt-1 text-xs text-[#DC2626]">{errors.duracion}</p>
+                    )}
+                  </div>
+
+                  <label className="inline-flex items-center gap-2.5 h-10 px-3 rounded-lg border border-[#E5E3DC] bg-[#FAF9F6] text-xs font-semibold text-[#0F291E] cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(form.esMenorAUnDia)}
+                      onChange={(e) => {
+                        setSubDayOverridden(true);
+                        setForm({
+                          ...form,
+                          esMenorAUnDia: e.target.checked,
+                        });
+                        setErrors({ ...errors, horariosDisponibles: '' });
+                      }}
+                      className="w-4 h-4 accent-[#EA580C]"
+                    />
+                    <Clock className="w-3.5 h-3.5 text-[#EA580C] shrink-0" aria-hidden="true" />
+                    <span>Dura menos de un día (elegir horarios)</span>
                   </label>
-                  <input
-                    id="exp-duracion"
-                    type="text"
-                    value={form.duracion}
-                    onChange={(e) => {
-                      setForm({ ...form, duracion: e.target.value });
-                      setErrors({ ...errors, duracion: '' });
-                    }}
-                    placeholder="Ej. 2 días / 1 noche"
-                    className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1] text-sm focus:outline-none focus:border-[#0F291E]"
-                  />
-                  {errors.duracion && (
-                    <p className="mt-1 text-xs text-[#DC2626]">{errors.duracion}</p>
-                  )}
                 </div>
 
-                <div>
-                  <label
-                    htmlFor="exp-imagen"
-                    className="block text-xs font-bold text-[#0F291E] mb-1"
-                  >
-                    Imagen principal (URL, subida o galería)
-                  </label>
-                  <div className="flex gap-2">
-                    <input
-                      id="exp-imagen"
-                      type="text"
-                      value={form.imagenPrincipal}
-                      onChange={(e) => {
-                        setForm({ ...form, imagenPrincipal: e.target.value });
-                        setErrors({ ...errors, imagenPrincipal: '' });
-                      }}
-                      className="flex-1 min-w-0 h-10 px-3 rounded-lg border border-[#CBD5E1] text-sm focus:outline-none focus:border-[#0F291E]"
-                    />
+                {form.esMenorAUnDia && (
+                  <TimeSlotPickerMenu
+                    selectedSlots={form.horariosDisponibles || []}
+                    onChange={(nextSlots) => {
+                      setForm({ ...form, horariosDisponibles: nextSlots });
+                      setErrors({ ...errors, horariosDisponibles: '' });
+                    }}
+                    error={errors.horariosDisponibles}
+                  />
+                )}
+              </div>
+
+              {/* Pregunta: ¿Se repite esta experiencia? */}
+              <div className="space-y-3 rounded-xl border border-[#E5E3DC] bg-white p-3.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <CalendarDays className="w-4 h-4 text-[#0F291E]" aria-hidden="true" />
+                    <span className="text-xs font-bold text-[#0F291E]">
+                      ¿Se repite esta experiencia?
+                    </span>
+                  </div>
+                  <div className="inline-flex rounded-lg border border-[#CBD5E1] bg-[#FAF9F6] p-0.5">
                     <button
                       type="button"
-                      onClick={() => expFileInputRef.current?.click()}
-                      disabled={uploadingPhoto}
-                      title="Subir imagen desde tu dispositivo"
-                      className="inline-flex items-center gap-1 px-2.5 h-10 rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] hover:bg-[#F1F5F9] text-xs font-semibold text-[#0F291E] shrink-0"
+                      onClick={() => {
+                        setForm({ ...form, seRepite: false });
+                        setErrors({ ...errors, fechasRepeticion: '' });
+                      }}
+                      aria-pressed={!form.seRepite}
+                      className={`px-3 py-1 rounded-md text-xs font-semibold transition-colors ${
+                        !form.seRepite
+                          ? 'bg-[#0F291E] text-white'
+                          : 'text-[#475569] hover:text-[#0F291E]'
+                      }`}
                     >
-                      <Upload className="w-3.5 h-3.5" aria-hidden="true" />
-                      <span>{uploadingPhoto ? '...' : 'Subir'}</span>
+                      No
                     </button>
-                    <input
-                      ref={expFileInputRef}
-                      type="file"
-                      accept="image/*"
-                      onChange={handleExpPhotoChange}
-                      aria-label="Seleccionar archivo de imagen para experiencia"
-                      className="hidden"
-                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const existingDates = form.fechasRepeticion || [];
+                        const seededDates =
+                          existingDates.length === 0 && form.fechaSalida
+                            ? [form.fechaSalida]
+                            : existingDates;
+                        setForm({
+                          ...form,
+                          seRepite: true,
+                          fechasRepeticion: seededDates,
+                        });
+                        setErrors({ ...errors, fechasRepeticion: '' });
+                      }}
+                      aria-pressed={Boolean(form.seRepite)}
+                      className={`px-3 py-1 rounded-md text-xs font-semibold transition-colors ${
+                        form.seRepite
+                          ? 'bg-[#EA580C] text-white'
+                          : 'text-[#475569] hover:text-[#0F291E]'
+                      }`}
+                    >
+                      Sí
+                    </button>
                   </div>
-                  {errors.imagenPrincipal && (
-                    <p className="mt-1 text-xs text-[#DC2626]">
-                      {errors.imagenPrincipal}
-                    </p>
-                  )}
                 </div>
+
+                {form.seRepite && (
+                  <RepeatCalendarPicker
+                    anchorDate={form.fechaSalida}
+                    selectedDates={form.fechasRepeticion || []}
+                    onChange={(nextDates) => {
+                      setForm({ ...form, fechasRepeticion: nextDates });
+                      setErrors({ ...errors, fechasRepeticion: '' });
+                    }}
+                    error={errors.fechasRepeticion}
+                  />
+                )}
               </div>
 
-              {/* Quick preset gallery */}
-              <div className="flex flex-wrap gap-1.5">
-                {experiencePresets.map((preset) => (
-                  <button
-                    key={preset.url}
-                    type="button"
-                    onClick={() =>
-                      setForm({ ...form, imagenPrincipal: preset.url })
-                    }
-                    className={`px-2.5 py-1 rounded-md text-[11px] font-semibold border transition-colors ${
-                      form.imagenPrincipal === preset.url
-                        ? 'bg-[#0F291E] text-white border-[#0F291E]'
-                        : 'bg-[#F6F5F1] text-[#334155] border-[#E5E3DC] hover:border-[#0F291E]/40'
-                    }`}
-                  >
-                    {preset.label}
-                  </button>
-                ))}
-              </div>
+              {/* Portada principal + Galería adicional */}
+              <ExperienceGalleryManager
+                coverUrl={form.imagenPrincipal}
+                galleryUrls={form.galeriaImagenes || []}
+                onChangeCover={(nextCover) => {
+                  setForm({
+                    ...form,
+                    imagenPrincipal: nextCover,
+                    galeriaImagenes: (form.galeriaImagenes || []).filter(
+                      (u) => u !== nextCover.trim(),
+                    ),
+                  });
+                  setErrors({ ...errors, imagenPrincipal: '' });
+                }}
+                onChangeGallery={(nextGallery) =>
+                  setForm({ ...form, galeriaImagenes: nextGallery })
+                }
+                coverError={errors.imagenPrincipal}
+              />
 
               <div>
                 <label

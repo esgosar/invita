@@ -377,14 +377,14 @@ function findDestinationCoords(destino: string, lugar?: string): { lat: number; 
   return found ? { lat: found.lat, lng: found.lng } : { lat: 14.6349, lng: -90.5069 };
 }
 
-function buildGallery(primary: string, extras: string[]): string[] {
+function buildGallery(primary: string, extras: string[], maxItems = 12): string[] {
   const result: string[] = [];
   const seen = new Set<string>();
   for (const url of [primary, ...extras]) {
     if (!url || seen.has(url)) continue;
     seen.add(url);
     result.push(url);
-    if (result.length >= 5) break;
+    if (result.length >= maxItems) break;
   }
   return result;
 }
@@ -394,6 +394,9 @@ export function buildExperienceDetailViewModel(
 ): ExperienceDetailViewModel {
   const protocolMeta = ELEMENT_PROTOCOLS[experience.elemento] || ELEMENT_PROTOCOLS.Fuego;
   const curated = CURATED_DETAILS[experience.id];
+  const customGallery = Array.isArray(experience.galeriaImagenes)
+    ? experience.galeriaImagenes.filter((u) => typeof u === 'string' && u.trim().length > 0)
+    : [];
 
   if (curated) {
     const presetMin = Math.min(
@@ -418,7 +421,11 @@ export function buildExperienceDetailViewModel(
       .filter((p): p is PickupPoint => Boolean(p));
 
     return {
-      galeria: buildGallery(experience.imagenPrincipal, curated.galeria),
+      galeria: buildGallery(
+        experience.imagenPrincipal,
+        [...customGallery, ...curated.galeria],
+        Math.max(5, 1 + customGallery.length),
+      ),
       resumen: experience.descripcion || curated.resumen,
       destacados: curated.destacados,
       datos: {
@@ -464,10 +471,14 @@ export function buildExperienceDetailViewModel(
   const basePrice = Math.max(1, Number(experience.precioGTQ) || 100);
 
   return {
-    galeria: buildGallery(
-      experience.imagenPrincipal,
-      FALLBACK_GALLERY_BY_ELEMENT[experience.elemento] || FALLBACK_GALLERY_BY_ELEMENT.Fuego,
-    ),
+    galeria:
+      experience.galeriaImagenes !== undefined
+        ? buildGallery(experience.imagenPrincipal, customGallery)
+        : buildGallery(
+            experience.imagenPrincipal,
+            FALLBACK_GALLERY_BY_ELEMENT[experience.elemento] || FALLBACK_GALLERY_BY_ELEMENT.Fuego,
+            5,
+          ),
     resumen: experience.descripcion,
     destacados: [
       `Experiencia de ${protocolMeta.label} en ${experience.lugar || experience.destino}`,
@@ -539,13 +550,44 @@ export function generateUpcomingDates(experience: Experience): UpcomingDeparture
       : new Date();
   cursor.setHours(12, 0, 0, 0);
 
-  // Primary CMS date first
+  // Explicit single-date experience (no repetition)
+  if (experience.seRepite === false) {
+    return [
+      {
+        fecha: new Date(cursor),
+        libres: liveFree,
+      },
+    ];
+  }
+
+  // Explicit recurring experience with host-selected calendar dates
+  if (experience.seRepite === true) {
+    const rawDates = [
+      ...(experience.fechaSalida ? [experience.fechaSalida] : []),
+      ...(Array.isArray(experience.fechasRepeticion) ? experience.fechasRepeticion : []),
+    ];
+    const uniqueSorted = Array.from(
+      new Set(rawDates.filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d))),
+    ).sort();
+
+    if (uniqueSorted.length > 0) {
+      return uniqueSorted.map((dateStr) => {
+        const d = new Date(`${dateStr}T12:00:00`);
+        d.setHours(12, 0, 0, 0);
+        return {
+          fecha: d,
+          libres: dateStr === experience.fechaSalida ? liveFree : totalSpots,
+        };
+      });
+    }
+  }
+
+  // Legacy / seed experiences without explicit seRepite flag: primary + 5 weekend dates
   result.push({
     fecha: new Date(cursor),
     libres: liveFree,
   });
 
-  // 5 subsequent weekend departure dates
   let seed = (experience.id || 'invita').length * 13;
   while (result.length < 6) {
     cursor.setDate(cursor.getDate() + 1);

@@ -49,6 +49,11 @@ export interface Experience {
   cuposDisponibles: number;
   dificultad: DifficultyType;
   imagenPrincipal: string;
+  galeriaImagenes?: string[];
+  seRepite?: boolean;
+  fechasRepeticion?: string[];
+  esMenorAUnDia?: boolean;
+  horariosDisponibles?: string[];
   descripcion: string;
   incluye: string[];
   anfitrionesIds: string[];

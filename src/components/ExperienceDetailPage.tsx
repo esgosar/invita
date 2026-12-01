@@ -90,6 +90,7 @@ export const ExperienceDetailPage: React.FC<ExperienceDetailPageProps> = ({
   const [navSearch, setNavSearch] = useState('');
   const [toastMsg, setToastMsg] = useState('');
   const [photoIndex, setPhotoIndex] = useState(1);
+  const [lightboxOpen, setLightboxOpen] = useState(false);
   const [mobileBoxOpen, setMobileBoxOpen] = useState(false);
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [favs, setFavs] = useState<string[]>(() => {
@@ -120,9 +121,18 @@ export const ExperienceDetailPage: React.FC<ExperienceDetailPageProps> = ({
     [activeExperience],
   );
 
+  const availableTimeSlots = useMemo(() => {
+    if (!activeExperience) return [];
+    if (activeExperience.esMenorAUnDia === false) return [];
+    return Array.isArray(activeExperience.horariosDisponibles)
+      ? activeExperience.horariosDisponibles.filter((h) => h.trim().length > 0)
+      : [];
+  }, [activeExperience]);
+
   const [selectedModalityId, setSelectedModalityId] = useState('');
   const [selectedPickupId, setSelectedPickupId] = useState('');
   const [selectedDateIdx, setSelectedDateIdx] = useState(0);
+  const [selectedTimeSlot, setSelectedTimeSlot] = useState('');
   const [personas, setPersonas] = useState(2);
 
   // Sync defaults when experience changes
@@ -133,12 +143,21 @@ export const ExperienceDetailPage: React.FC<ExperienceDetailPageProps> = ({
     const firstPointKey = firstMode ? Object.keys(firstMode.precios)[0] : '';
     setSelectedPickupId(firstPointKey || detailModel.puntos[0]?.id || '');
     setSelectedDateIdx(0);
+    setSelectedTimeSlot(availableTimeSlots[0] || '');
     const initialSpots = upcomingDates[0]?.libres ?? 2;
     setPersonas(Math.min(2, Math.max(1, initialSpots || 1)));
     setPhotoIndex(1);
+    setLightboxOpen(false);
     setMobileBoxOpen(false);
     setCheckoutOpen(false);
   }, [activeExperience?.id]);
+
+  const activeTimeSlot = useMemo(() => {
+    if (availableTimeSlots.length === 0) return '';
+    return availableTimeSlots.includes(selectedTimeSlot)
+      ? selectedTimeSlot
+      : availableTimeSlots[0];
+  }, [availableTimeSlots, selectedTimeSlot]);
 
   const activeModality = useMemo(() => {
     if (!detailModel) return null;
@@ -497,6 +516,7 @@ export const ExperienceDetailPage: React.FC<ExperienceDetailPageProps> = ({
         <section className="galeria" aria-label="Fotos">
           <div
             className="gal-pista"
+            data-fotos={Math.min(5, detailModel.galeria.length)}
             ref={galPistaRef}
             onScroll={() => {
               const el = galPistaRef.current;
@@ -505,7 +525,11 @@ export const ExperienceDetailPage: React.FC<ExperienceDetailPageProps> = ({
             }}
           >
             {detailModel.galeria.map((fotoUrl, i) => (
-              <figure key={`${fotoUrl}-${i}`} className={`gal-${i}`}>
+              <figure
+                key={`${fotoUrl}-${i}`}
+                className={i < 5 ? `gal-${i}` : 'gal-extra'}
+                onClick={() => setLightboxOpen(true)}
+              >
                 <ResilientImage
                   src={fotoUrl}
                   alt={`Foto ${i + 1} de ${activeExperience.titulo}`}
@@ -513,6 +537,15 @@ export const ExperienceDetailPage: React.FC<ExperienceDetailPageProps> = ({
               </figure>
             ))}
           </div>
+          {detailModel.galeria.length > 1 && (
+            <button
+              type="button"
+              className="gal-ver-todas"
+              onClick={() => setLightboxOpen(true)}
+            >
+              Ver las {detailModel.galeria.length} fotos
+            </button>
+          )}
           <span className="gal-contador">
             {photoIndex} / {detailModel.galeria.length}
           </span>
@@ -527,6 +560,45 @@ export const ExperienceDetailPage: React.FC<ExperienceDetailPageProps> = ({
             </svg>
           </button>
         </section>
+
+        {lightboxOpen && (
+          <div
+            className="gal-lightbox"
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Galería de ${activeExperience.titulo}`}
+            onClick={() => setLightboxOpen(false)}
+          >
+            <div
+              className="gal-lightbox-card"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="gal-lightbox-head">
+                <span>
+                  {activeExperience.titulo} · {detailModel.galeria.length}{' '}
+                  {detailModel.galeria.length === 1 ? 'foto' : 'fotos'}
+                </span>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  onClick={() => setLightboxOpen(false)}
+                >
+                  Cerrar
+                </button>
+              </div>
+              <div className="gal-lightbox-grid">
+                {detailModel.galeria.map((fotoUrl, i) => (
+                  <figure key={`lb-${fotoUrl}-${i}`}>
+                    <ResilientImage
+                      src={fotoUrl}
+                      alt={`Foto ${i + 1} de ${activeExperience.titulo}`}
+                    />
+                  </figure>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
 
         <div className="det-grid">
           <div className="det-main">
@@ -945,6 +1017,28 @@ export const ExperienceDetailPage: React.FC<ExperienceDetailPageProps> = ({
               </div>
             </div>
 
+            {availableTimeSlots.length > 0 && (
+              <div className="cr-campo" data-testid="booking-time-slots">
+                <span>Horario</span>
+                <div className="cr-horarios" role="group" aria-label="Horarios disponibles">
+                  {availableTimeSlots.map((slot) => {
+                    const isSelected = slot === activeTimeSlot;
+                    return (
+                      <button
+                        key={slot}
+                        type="button"
+                        aria-pressed={isSelected}
+                        className={`horario-chip${isSelected ? ' on' : ''}`}
+                        onClick={() => setSelectedTimeSlot(slot)}
+                      >
+                        {slot}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
             <div className="cr-campo cr-fila">
               <span>Exploradores</span>
               <div className="stepper">
@@ -1092,6 +1186,7 @@ export const ExperienceDetailPage: React.FC<ExperienceDetailPageProps> = ({
           modality={activeModality}
           pickupPoint={activePickup}
           departureDate={selectedDate.fecha}
+          timeSlot={activeTimeSlot || undefined}
           personas={personas}
           unitPrice={currentUnitPrice}
           cancellationPolicy={detailModel.datos.cancelacion}

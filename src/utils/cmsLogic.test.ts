@@ -18,6 +18,10 @@ import {
   acceptCollaborationInvite,
   declineCollaborationInvite,
   getPendingInvitationsForHost,
+  isDurationLessThanOneDay,
+  format24hTo12h,
+  sortTimeSlots,
+  normalizeExperienceExtras,
 } from './cmsLogic';
 import {
   buildExperiencePath,
@@ -27,6 +31,7 @@ import {
 import {
   buildExperienceDetailViewModel,
   computeReservationTotals,
+  generateUpcomingDates,
 } from './experienceDetails';
 import type { Experience, Host } from '../types/cms';
 
@@ -327,4 +332,82 @@ test('experience detail builder merges CMS data and reservation totals compute f
   const advanceTotals = computeReservationTotals(251, 1, 'anticipo');
   assert.deepEqual(advanceTotals, { total: 251, anticipo: 126, resto: 125, aPagar: 126 });
 });
+
+test('sub-day detection, time-slot formatting/sorting, and extra fields validation work accurately', () => {
+  assert.equal(isDurationLessThanOneDay('3 horas'), true);
+  assert.equal(isDurationLessThanOneDay('45 min'), true);
+  assert.equal(isDurationLessThanOneDay('Medio día'), true);
+  assert.equal(isDurationLessThanOneDay('2 días / 1 noche'), false);
+  assert.equal(isDurationLessThanOneDay('1 día'), false);
+
+  assert.equal(format24hTo12h('08:30'), '08:30 am');
+  assert.equal(format24hTo12h('14:15'), '02:15 pm');
+  assert.equal(format24hTo12h('00:05'), '12:05 am');
+
+  assert.deepEqual(sortTimeSlots(['03:00 pm', '08:00 am', '12:00 pm', '08:00 am']), [
+    '08:00 am',
+    '12:00 pm',
+    '03:00 pm',
+  ]);
+
+  const normalized = normalizeExperienceExtras({
+    imagenPrincipal: '/img/acatenango.webp',
+    galeriaImagenes: ['/img/acatenango.webp', '/img/fuego2.webp', '/img/momento7.webp', '/img/fuego2.webp'],
+    seRepite: true,
+    fechasRepeticion: ['2026-12-20', '2026-12-15', 'bad-date', '2026-12-15'],
+    esMenorAUnDia: true,
+    horariosDisponibles: ['04:00 pm', '08:00 am'],
+  });
+  assert.deepEqual(normalized.galeriaImagenes, ['/img/fuego2.webp', '/img/momento7.webp']);
+  assert.deepEqual(normalized.fechasRepeticion, ['2026-12-15', '2026-12-20']);
+  assert.deepEqual(normalized.horariosDisponibles, ['08:00 am', '04:00 pm']);
+
+  const missingExtrasErrors = validateExperienceInput({
+    ...sampleExperiences[0],
+    seRepite: true,
+    fechasRepeticion: [],
+    esMenorAUnDia: true,
+    horariosDisponibles: [],
+  });
+  assert.ok(missingExtrasErrors.fechasRepeticion);
+  assert.ok(missingExtrasErrors.horariosDisponibles);
+});
+
+test('detail view model shows custom gallery photos and respects recurring vs single dates', () => {
+  const customRecurring: Experience = {
+    ...sampleExperiences[0],
+    id: 'exp-custom-tour',
+    fechaSalida: '2026-12-10',
+    galeriaImagenes: ['/img/fuego2.webp', '/img/momento7.webp'],
+    seRepite: true,
+    fechasRepeticion: ['2026-12-10', '2026-12-14', '2026-12-19'],
+    esMenorAUnDia: true,
+    horariosDisponibles: ['08:00 am', '02:00 pm'],
+  };
+
+  const vm = buildExperienceDetailViewModel(customRecurring);
+  assert.deepEqual(vm.galeria, [
+    '/img/acatenango.webp',
+    '/img/fuego2.webp',
+    '/img/momento7.webp',
+  ]);
+
+  const recurringDates = generateUpcomingDates(customRecurring);
+  assert.equal(recurringDates.length, 3);
+  assert.equal(recurringDates[0].fecha.getDate(), 10);
+  assert.equal(recurringDates[0].libres, 4);
+  assert.equal(recurringDates[1].fecha.getDate(), 14);
+  assert.equal(recurringDates[1].libres, 14);
+  assert.equal(recurringDates[2].fecha.getDate(), 19);
+
+  const singleDateExp: Experience = {
+    ...customRecurring,
+    seRepite: false,
+    fechasRepeticion: [],
+  };
+  const singleDates = generateUpcomingDates(singleDateExp);
+  assert.equal(singleDates.length, 1);
+  assert.equal(singleDates[0].fecha.getDate(), 10);
+});
+
 

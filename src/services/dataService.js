@@ -107,6 +107,8 @@ export const SEED_EXPERIENCES = [
     cuposDisponibles: 2,
     dificultad: 'Principiante',
     imagenPrincipal: '/img/santamaria.webp',
+    esMenorAUnDia: true,
+    horariosDisponibles: ['07:00 am', '09:00 am', '11:00 am', '03:00 pm'],
     descripcion:
       'Despegás desde un mirador sobre Santa Catarina Palopó y volás en tándem con un piloto certificado sobre el Lago de Atitlán, con los volcanes Tolimán, Atitlán y San Pedro de fondo.',
     incluye: [
@@ -134,6 +136,8 @@ export const SEED_EXPERIENCES = [
     cuposDisponibles: 2,
     dificultad: 'Principiante',
     imagenPrincipal: '/img/momento1.webp',
+    esMenorAUnDia: true,
+    horariosDisponibles: ['07:00 am', '09:30 am', '02:30 pm'],
     descripcion:
       'Despegás desde La Aurora en una avioneta de 4 plazas y sobrevolás los volcanes de Agua, Fuego, Acatenango y Pacaya. Cada pasajero tiene su propia ventana.',
     incluye: [
@@ -241,6 +245,8 @@ export const SEED_EXPERIENCES = [
     cuposDisponibles: 4,
     dificultad: 'Principiante',
     imagenPrincipal: '/img/momento2.webp',
+    esMenorAUnDia: true,
+    horariosDisponibles: ['09:00 am', '10:00 am', '02:00 pm'],
     descripcion:
       'Recorrido a pie por Antigua Guatemala con cocinera local: mercado, recetas tradicionales, clase de cocina y atardecer en el Cerro de la Cruz.',
     incluye: [
@@ -268,6 +274,8 @@ export const SEED_EXPERIENCES = [
     cuposDisponibles: 5,
     dificultad: 'Principiante',
     imagenPrincipal: '/img/momento4.webp',
+    esMenorAUnDia: true,
+    horariosDisponibles: ['03:00 pm', '04:00 pm'],
     descripcion:
       'Lancha privada con música, DJ y la mara recorriendo el Lago de Atitlán al atardecer con parada para nadar en Santa Cruz.',
     incluye: [
@@ -295,6 +303,8 @@ export const SEED_EXPERIENCES = [
     cuposDisponibles: 7,
     dificultad: 'Principiante',
     imagenPrincipal: '/img/sanpedro.webp',
+    esMenorAUnDia: true,
+    horariosDisponibles: ['05:30 am', '06:30 am', '04:00 pm'],
     descripcion:
       'Remás en silencio por el Lago de Atitlán cuando el agua está quieta como un espejo hasta el pie del Rostro Maya.',
     incluye: [
@@ -481,12 +491,50 @@ export const dataService = {
           : [],
       ),
     );
+    const cover = String(expPayload.imagenPrincipal || '').trim();
+    const galeriaImagenes = Array.from(
+      new Set(
+        (Array.isArray(expPayload.galeriaImagenes) ? expPayload.galeriaImagenes : [])
+          .map((u) => (typeof u === 'string' ? u.trim() : ''))
+          .filter((u) => u.length > 0 && u !== cover),
+      ),
+    );
+    const seRepite = Boolean(expPayload.seRepite);
+    const fechasRepeticion = seRepite
+      ? Array.from(
+          new Set(
+            (Array.isArray(expPayload.fechasRepeticion) ? expPayload.fechasRepeticion : [])
+              .map((d) => (typeof d === 'string' ? d.trim() : ''))
+              .filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)),
+          ),
+        ).sort()
+      : [];
+    const esMenorAUnDia = Boolean(expPayload.esMenorAUnDia);
+    const horariosDisponibles = esMenorAUnDia
+      ? Array.from(
+          new Set(
+            (Array.isArray(expPayload.horariosDisponibles)
+              ? expPayload.horariosDisponibles
+              : []
+            )
+              .map((h) => (typeof h === 'string' ? h.trim() : ''))
+              .filter((h) => h.length > 0),
+          ),
+        )
+      : [];
+
     const saved = {
       ...expPayload,
       id: isEdit ? expPayload.id : generateId('exp'),
       precioGTQ: Number(expPayload.precioGTQ),
       cuposTotales: Number(expPayload.cuposTotales),
       cuposDisponibles: Number(expPayload.cuposDisponibles),
+      imagenPrincipal: cover,
+      galeriaImagenes,
+      seRepite,
+      fechasRepeticion,
+      esMenorAUnDia,
+      horariosDisponibles,
       incluye: Array.isArray(expPayload.incluye) ? expPayload.incluye : [],
       anfitrionesIds: confirmed,
       invitacionesPendientesIds: pending,
