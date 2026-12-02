@@ -27,7 +27,7 @@ export const SyncStatusBanner: React.FC<SyncStatusBannerProps> = ({
             <p className="text-sm font-bold text-[#0F291E]">La base de datos está lista, pero vacía</p>
             <p className="text-xs text-[#475569] mt-0.5">
               {isAdmin
-                ? 'Publicá los anfitriones y experiencias de este navegador para que todos los visitantes los vean y puedan reservar.'
+                ? 'Subí los anfitriones y experiencias para que todos los vean. Si este navegador tiene datos de antes, se suben esos; si no, los de ejemplo.'
                 : 'El administrador tiene que publicar los datos antes de que tus cambios se guarden para todos.'}
             </p>
           </div>
@@ -48,16 +48,23 @@ export const SyncStatusBanner: React.FC<SyncStatusBannerProps> = ({
   }
 
   if (status === 'local') {
-    if (!isAdmin) return null;
     return (
-      <section className="rounded-2xl border border-[#F59E0B]/40 bg-[#FFFBEB] p-4 flex items-start gap-3">
-        <HardDrive className="w-5 h-5 text-[#B45309] shrink-0 mt-0.5" aria-hidden="true" />
+      <section className="rounded-2xl border border-[#FCA5A5] bg-[#FEF2F2] p-4 flex items-start gap-3">
+        <HardDrive className="w-5 h-5 text-[#DC2626] shrink-0 mt-0.5" aria-hidden="true" />
         <div>
-          <p className="text-sm font-bold text-[#0F291E]">Modo local: los datos sólo viven en este navegador</p>
+          <p className="text-sm font-bold text-[#0F291E]">
+            La base de datos no está conectada: no se puede guardar nada
+          </p>
           <p className="text-xs text-[#475569] mt-0.5">
-            Los visitantes no ven tus cambios y las reservas no llegan a los anfitriones. Para activarlo,
-            en Cloudflare Pages creá una base D1 y agregala en Settings → Bindings con el nombre{' '}
-            <code className="font-mono font-bold">DB</code>. Después volvé a desplegar.
+            {isAdmin ? (
+              <>
+                En Cloudflare creá una base D1 y agregala al proyecto en Settings → Bindings → Add →
+                D1 database con el nombre <code className="font-mono font-bold">DB</code>. Después
+                volvé a desplegar.
+              </>
+            ) : (
+              'Avisale al administrador: falta conectar la base de datos del sitio.'
+            )}
           </p>
         </div>
       </section>

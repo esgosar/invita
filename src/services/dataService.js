@@ -1,8 +1,8 @@
 /**
  * INVITÁ Data Service (dataService.js)
  *
- * Implementa persistencia inmediata en localStorage con interfaz 100% asíncrona (async/await),
- * preparada para migrar sin fricción a Cloudflare D1 (Workers API) o Supabase en producción.
+ * Los datos se leen y guardan en el servidor (Cloudflare D1). El navegador no guarda
+ * anfitriones, experiencias ni reservas; sólo recuerda los códigos de reserva del cliente.
  */
 
 const STORAGE_KEYS = {
@@ -60,22 +60,20 @@ function isOnline() {
   return remote.status === 'online';
 }
 
-function assertWritable() {
-  if (remote.status === 'error') {
+function assertWritable({ allowEmpty = false } = {}) {
+  if (remote.status === 'local') {
+    throw new Error(
+      'La base de datos no está conectada, así que no se puede guardar. En Cloudflare Pages agregá el binding D1 llamado DB y volvé a desplegar.',
+    );
+  }
+  if (remote.status === 'empty' && !allowEmpty) {
+    throw new Error('Primero publicá los datos en el servidor (botón arriba en el panel).');
+  }
+  if (remote.status === 'error' || remote.status === 'unknown') {
     throw new Error(
       'No hay conexión con el servidor, así que el cambio no se puede guardar. Recargá la página e intentá de nuevo.',
     );
   }
-}
-
-const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
-
-function newLocalCode() {
-  let out = '';
-  const bytes = new Uint8Array(8);
-  (globalThis.crypto || window.crypto).getRandomValues(bytes);
-  for (const b of bytes) out += CODE_ALPHABET[b % CODE_ALPHABET.length];
-  return `INV-${out.slice(0, 4)}-${out.slice(4)}`;
 }
 
 export function normalizeReservationCode(raw) {
@@ -83,22 +81,6 @@ export function normalizeReservationCode(raw) {
   const body = clean.startsWith('INV') ? clean.slice(3) : clean;
   if (body.length !== 8) return String(raw || '').trim().toUpperCase();
   return `INV-${body.slice(0, 4)}-${body.slice(4)}`;
-}
-
-function maskEmail(email) {
-  const [user, domain] = String(email || '').split('@');
-  if (!user || !domain) return '';
-  return `${user.slice(0, 2)}${'•'.repeat(Math.max(2, user.length - 2))}@${domain}`;
-}
-
-function toPublicReserva(r) {
-  const apellido = String(r.cliente?.apellido || '').trim();
-  const { cliente, nota, anfitrionesIds, precioUnitario, ...rest } = r;
-  return {
-    ...rest,
-    clienteNombre: `${String(cliente?.nombre || '').trim()}${apellido ? ` ${apellido[0]}.` : ''}`,
-    correoParcial: maskEmail(cliente?.correo || ''),
-  };
 }
 
 function rememberReservationCode(code) {
@@ -109,19 +91,6 @@ function rememberReservationCode(code) {
   } catch {
     // sin almacenamiento local disponible
   }
-}
-
-function readLocalReservas() {
-  try {
-    const list = JSON.parse(window.localStorage.getItem(STORAGE_KEYS.RESERVAS) || '[]');
-    return Array.isArray(list) ? list : [];
-  } catch {
-    return [];
-  }
-}
-
-function writeLocalReservas(list) {
-  writeCollection(STORAGE_KEYS.RESERVAS, list);
 }
 
 export const SEED_HOSTS = [
@@ -498,26 +467,28 @@ function generateId(prefix) {
   return `${prefix}-${Date.now().toString(36)}-${randomPart}`;
 }
 
+/*
+ * Los datos viven en el servidor. En el navegador sólo hay una copia en
+ * memoria de lo último que respondió el servidor (no se usa localStorage).
+ */
+const memory = {};
+
 function readCollection(key, fallbackSeed) {
-  if (typeof window === 'undefined' || !window.localStorage) {
-    return clone(fallbackSeed);
-  }
-  try {
-    const raw = window.localStorage.getItem(key);
-    if (!raw) {
-      window.localStorage.setItem(key, JSON.stringify(fallbackSeed));
-      return clone(fallbackSeed);
-    }
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : clone(fallbackSeed);
-  } catch {
-    return clone(fallbackSeed);
-  }
+  return clone(memory[key] !== undefined ? memory[key] : fallbackSeed);
 }
 
 function writeCollection(key, data) {
-  if (typeof window !== 'undefined' && window.localStorage) {
-    window.localStorage.setItem(key, JSON.stringify(data));
+  memory[key] = clone(data);
+}
+
+/** Datos que versiones anteriores guardaban en este navegador (sólo para migrarlos). */
+function readLegacyCollection(key) {
+  try {
+    const raw = window.localStorage.getItem(key);
+    const parsed = raw ? JSON.parse(raw) : null;
+    return Array.isArray(parsed) && parsed.length > 0 ? parsed : null;
+  } catch {
+    return null;
   }
 }
 
@@ -776,7 +747,7 @@ export const dataService = {
 
   /** Reemplaza todos los datos (en el servidor si está en línea, sólo el admin). */
   async replaceAllData(hosts, experiences) {
-    assertWritable();
+    assertWritable({ allowEmpty: true });
     let finalHosts = hosts;
     let finalExperiences = experiences;
     if (isOnline() || remote.status === 'empty') {
@@ -833,7 +804,10 @@ export const dataService = {
 
   /** Publica en el servidor los datos de este navegador (sólo admin, base vacía). */
   async publishLocalData() {
-    const [hosts, experiences] = await Promise.all([this.getHosts(), this.getExperiences()]);
+    // Si este navegador tiene datos de la versión anterior (guardados localmente), se migran esos.
+    const hosts = readLegacyCollection(STORAGE_KEYS.HOSTS) || (await this.getHosts());
+    const experiences =
+      readLegacyCollection(STORAGE_KEYS.EXPERIENCES) || (await this.getExperiences());
     return this.replaceAllData(hosts, experiences);
   },
 
@@ -854,39 +828,7 @@ export const dataService = {
       return { reserva: data.reserva, cuposDisponibles: data.cuposDisponibles };
     }
 
-    // Sin servidor: todo queda en este navegador
-    const experiences = await this.getExperiences();
-    const exp = experiences.find((e) => e.id === nueva.experienciaId);
-    if (!exp) throw new Error('Esta experiencia ya no está disponible.');
-    const disponibles = Number(exp.cuposDisponibles) || 0;
-    if (nueva.personas > disponibles) {
-      throw new Error(
-        disponibles > 0
-          ? `Solo quedan ${disponibles} cupos para esta salida.`
-          : 'Esta salida ya no tiene cupos.',
-      );
-    }
-    const restantes = disponibles - nueva.personas;
-    writeCollection(
-      STORAGE_KEYS.EXPERIENCES,
-      experiences.map((e) => (e.id === exp.id ? { ...e, cuposDisponibles: restantes } : e)),
-    );
-    const ts = new Date().toISOString();
-    const reserva = {
-      ...nueva,
-      codigo: newLocalCode(),
-      estado: 'pendiente_pago',
-      experienciaTitulo: exp.titulo,
-      experienciaImagen: exp.imagenPrincipal,
-      experienciaDestino: exp.lugar || exp.destino,
-      anfitrionesIds: exp.anfitrionesIds || [],
-      creadaEn: ts,
-      actualizadaEn: ts,
-      historial: [{ estado: 'pendiente_pago', fecha: ts }],
-    };
-    writeLocalReservas([reserva, ...readLocalReservas()]);
-    rememberReservationCode(reserva.codigo);
-    return { reserva: toPublicReserva(reserva), cuposDisponibles: restantes };
+    throw new Error('Las reservas no están disponibles en este momento.');
   },
 
   /** Estado de una reserva a partir de su código (lo que ve el cliente). */
@@ -896,10 +838,7 @@ export const dataService = {
       const data = await api(`/api/reservas/${encodeURIComponent(codigo)}`);
       return data.reserva;
     }
-    if (remote.status === 'error') assertWritable();
-    const found = readLocalReservas().find((r) => r.codigo === codigo);
-    if (!found) throw new Error('No encontramos una reserva con ese código.');
-    return toPublicReserva(found);
+    throw new Error('No se pueden consultar reservas en este momento. Intentá más tarde.');
   },
 
   /** Códigos reservados desde este dispositivo. */
@@ -918,7 +857,7 @@ export const dataService = {
       const data = await api('/api/reservas', { auth: true });
       return data.reservas || [];
     }
-    return readLocalReservas();
+    return [];
   },
 
   /** Marca una reserva como pagada, cancelada o la devuelve a pendiente. */
@@ -943,36 +882,6 @@ export const dataService = {
       }
       return data.reserva;
     }
-    const list = readLocalReservas();
-    const r = list.find((x) => x.codigo === code);
-    if (!r) throw new Error('No encontramos esa reserva.');
-    if (r.estado === 'cancelada') throw new Error('Esta reserva ya fue cancelada.');
-    if (r.estado === estado) return r;
-    if (estado === 'cancelada') {
-      const experiences = await this.getExperiences();
-      writeCollection(
-        STORAGE_KEYS.EXPERIENCES,
-        experiences.map((e) =>
-          e.id === r.experienciaId
-            ? {
-                ...e,
-                cuposDisponibles: Math.min(
-                  Number(e.cuposTotales),
-                  Number(e.cuposDisponibles) + r.personas,
-                ),
-              }
-            : e,
-        ),
-      );
-    }
-    const ts = new Date().toISOString();
-    const updated = {
-      ...r,
-      estado,
-      actualizadaEn: ts,
-      historial: [...(r.historial || []), { estado, fecha: ts, por: actorLabel }],
-    };
-    writeLocalReservas(list.map((x) => (x.codigo === code ? updated : x)));
-    return updated;
+    throw new Error('No se puede actualizar la reserva en este momento.');
   },
 };
