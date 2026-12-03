@@ -23,7 +23,7 @@ export const ESTADOS_RESERVA: Record<ReservaEstado, EstadoVisual> = {
   pagada: {
     label: 'Pagada · confirmada',
     short: 'Pagada',
-    descripcion: 'Tu pago fue confirmado. ¡Nos vemos en la salida!',
+    descripcion: 'Tu pago fue confirmado. ¡Nos vemos el día de la experiencia!',
     bg: '#ECFDF5',
     text: '#047857',
     border: '#6EE7B7',

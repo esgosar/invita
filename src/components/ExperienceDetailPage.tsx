@@ -301,7 +301,7 @@ export const ExperienceDetailPage: React.FC<ExperienceDetailPageProps> = ({
         .filter((st) => st.markerKey === m.key)
         .map((st) => `${st.hora} · ${st.nombre}`);
       const tipoLabel =
-        m.tipo === 'salida' ? `Salida ${m.label}` : m.tipo === 'destino' ? 'Destino' : 'Parada';
+        m.tipo === 'salida' ? `${detailModel.datos.recogida ? 'Recogida' : 'Encuentro'} ${m.label}` : m.tipo === 'destino' ? 'Destino' : 'Parada';
       const escape = (t: string) =>
         t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c] || c);
       const marker = L.marker([m.lat, m.lng], {
@@ -338,7 +338,7 @@ export const ExperienceDetailPage: React.FC<ExperienceDetailPageProps> = ({
         <div className="contenedor py-20 text-center space-y-4">
           <h1 className="text-2xl font-extrabold">Experiencia no encontrada</h1>
           <p className="text-[#64748B]">
-            No encontramos esta salida en el catálogo actual.
+            No encontramos esta experiencia en el catálogo actual.
           </p>
           <button
             type="button"
@@ -352,6 +352,7 @@ export const ExperienceDetailPage: React.FC<ExperienceDetailPageProps> = ({
     );
   }
 
+  const puntoLabel = detailModel.datos.recogida ? 'Punto de recogida' : 'Punto de encuentro';
   const confirmedHosts = resolveExperienceHosts(activeExperience, hosts);
   const guideLanguages = Array.from(
     new Set(confirmedHosts.flatMap((h) => (Array.isArray(h.idiomas) ? h.idiomas : []))),
@@ -441,7 +442,7 @@ export const ExperienceDetailPage: React.FC<ExperienceDetailPageProps> = ({
               type="search"
               value={navSearch}
               onChange={(e) => setNavSearch(e.target.value)}
-              placeholder="Buscá un volcán, lago o ruta"
+              placeholder="Buscá una experiencia, lugar o actividad"
               aria-label="Buscar experiencias"
             />
             <button type="submit" className="btn btn-naranja btn-sm">
@@ -623,7 +624,7 @@ export const ExperienceDetailPage: React.FC<ExperienceDetailPageProps> = ({
                   <path d="m13 20 4-9 4 9M14.5 17h5" />
                 </svg>
                 <div>
-                  <b>Idiomas del guía</b>
+                  <b>Idiomas del anfitrión</b>
                   <span>{guideLanguages || detailModel.datos.idiomas}</span>
                 </div>
               </li>
@@ -659,11 +660,11 @@ export const ExperienceDetailPage: React.FC<ExperienceDetailPageProps> = ({
                   <path d="M7 17v2M17 17v2M3 12h18" />
                 </svg>
                 <div>
-                  <b>Recogida</b>
+                  <b>{detailModel.datos.recogida ? 'Transporte' : 'Punto de encuentro'}</b>
                   <span>
                     {detailModel.datos.recogida
-                      ? 'Incluida en el punto que elijas'
-                      : 'Te encontrás en el punto de salida'}
+                      ? 'Te recogemos en el punto que elijas'
+                      : 'Nos encontramos directamente en el lugar'}
                   </span>
                 </div>
               </li>
@@ -695,7 +696,7 @@ export const ExperienceDetailPage: React.FC<ExperienceDetailPageProps> = ({
             </section>
 
             <section className="det-sec">
-              <h2>Sobre esta salida</h2>
+              <h2>Sobre esta experiencia</h2>
               <p className="det-resumen">{detailModel.resumen}</p>
             </section>
 
@@ -787,12 +788,12 @@ export const ExperienceDetailPage: React.FC<ExperienceDetailPageProps> = ({
                   <div
                     className="mapa"
                     ref={mapContainerRef}
-                    aria-label="Mapa de la ruta"
+                    aria-label="Mapa de la experiencia"
                   />
                   <ul className="mapa-leyenda">
                     <li>
                       <i className="ley-salida" />
-                      Punto de salida
+                      {puntoLabel}
                     </li>
                     <li>
                       <i className="ley-parada" />
@@ -906,7 +907,7 @@ export const ExperienceDetailPage: React.FC<ExperienceDetailPageProps> = ({
                       </div>
                       <div>
                         <b>{formatExplorers(host.exploradoresAtendidos)}</b>
-                        <small>exploradores</small>
+                        <small>personas atendidas</small>
                       </div>
                       <div>
                         <b>
@@ -914,7 +915,7 @@ export const ExperienceDetailPage: React.FC<ExperienceDetailPageProps> = ({
                             e.anfitrionesIds.includes(host.id),
                           ).length}
                         </b>
-                        <small>rutas</small>
+                        <small>experiencias</small>
                       </div>
                     </div>
                     <div className="anf-ver-todas">
@@ -969,7 +970,7 @@ export const ExperienceDetailPage: React.FC<ExperienceDetailPageProps> = ({
                     </article>
                   ))}
                   <p className="res-nota">
-                    Reseñas de ejemplo: aquí aparecerán las reseñas verificadas de exploradores.
+                    Reseñas de ejemplo: aquí aparecerán las reseñas verificadas de quienes vivieron la experiencia.
                   </p>
                 </div>
               </div>
@@ -1012,7 +1013,7 @@ export const ExperienceDetailPage: React.FC<ExperienceDetailPageProps> = ({
             </label>
 
             <label className="cr-campo">
-              <span>Punto de salida</span>
+              <span>{puntoLabel}</span>
               <select
                 value={activePickup.id}
                 onChange={(e) => {
@@ -1076,7 +1077,7 @@ export const ExperienceDetailPage: React.FC<ExperienceDetailPageProps> = ({
             )}
 
             <div className="cr-campo cr-fila">
-              <span>Exploradores</span>
+              <span>Personas</span>
               <div className="stepper">
                 <button
                   type="button"
@@ -1125,7 +1126,7 @@ export const ExperienceDetailPage: React.FC<ExperienceDetailPageProps> = ({
                   <path d="M12 3l7 3v5c0 4.6-3 8.3-7 10-4-1.7-7-5.4-7-10V6z" />
                   <path d="m8.8 12 2.2 2.2 4.3-4.4" />
                 </svg>
-                Tu pago queda protegido hasta la salida
+                Tu pago queda protegido hasta el día de la experiencia
               </li>
               <li>
                 <svg viewBox="0 0 24 24">
@@ -1226,6 +1227,7 @@ export const ExperienceDetailPage: React.FC<ExperienceDetailPageProps> = ({
           onClose={() => setCheckoutOpen(false)}
           onReservationConfirmed={onReservationConfirmed}
           onViewBooking={(codigo) => onFindBooking?.(codigo)}
+          puntoLabel={puntoLabel}
           onToast={showToast}
         />
       )}

@@ -31,6 +31,8 @@ interface CheckoutModalProps {
   onReservationConfirmed: (nueva: NuevaReserva) => Promise<ReservaPublica>;
   /** Abre la página de estado de la reserva. */
   onViewBooking?: (codigo: string) => void;
+  /** "Punto de recogida" o "Punto de encuentro". */
+  puntoLabel?: string;
   onToast?: (msg: string) => void;
 }
 
@@ -88,6 +90,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   onClose,
   onReservationConfirmed,
   onViewBooking,
+  puntoLabel = 'Punto de encuentro',
   onToast,
 }) => {
   const [step, setStep] = useState<1 | 2 | 3>(1);
@@ -308,7 +311,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                 <section className="ck-sec">
                   <h2>¿Quién reserva?</h2>
                   <p className="ck-sub">
-                    Te mandamos la confirmación y te agregamos al grupo de WhatsApp de la salida.
+                    Te mandamos la confirmación y te agregamos al grupo de WhatsApp de la experiencia.
                   </p>
                   <form id="ckForm" onSubmit={handleStep1Submit} noValidate>
                     <div className="ck-fila">
@@ -450,7 +453,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                       <span className="ck-radio" />
                       <span className="ck-opcion-txt">
                         <b>Reservá con el 50%</b>
-                        <small>El resto lo pagás el día de la salida.</small>
+                        <small>El resto lo pagás el día de la experiencia.</small>
                       </span>
                       <span className="ck-opcion-lado">
                         {formatGTQ(pricing.anticipo)}
@@ -688,11 +691,11 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                       <span>Tu anfitrión te escribe por WhatsApp 48 h antes.</span>
                     </li>
                     <li>
-                      <b>Buscá el banderín naranja</b>
-                      <span>En {pickupPoint.nombre}, a la hora indicada.</span>
+                      <b>Llegá al {puntoLabel.toLowerCase()}</b>
+                      <span>{pickupPoint.nombre}, a la hora indicada.</span>
                     </li>
                     <li>
-                      <b>Viví la aventura</b>
+                      <b>Viví la experiencia</b>
                       <span>Después liberamos el pago a tu anfitrión.</span>
                     </li>
                   </ol>
@@ -726,11 +729,11 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                 <b>{modality.nombre}</b>
               </li>
               <li>
-                <span>Salida</span>
+                <span>{puntoLabel.replace('Punto de ', '').replace(/^./, (c) => c.toUpperCase())}</span>
                 <b>{pickupPoint.nombre}</b>
               </li>
               <li>
-                <span>Exploradores</span>
+                <span>Personas</span>
                 <b>{effectivePersonas}</b>
               </li>
             </ul>
@@ -749,7 +752,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                     <span>{formatGTQ(pricing.anticipo)}</span>
                   </div>
                   <div className="ckr-resto">
-                    <span>Resto el día de la salida</span>
+                    <span>Resto el día de la experiencia</span>
                     <span>{formatGTQ(pricing.resto)}</span>
                   </div>
                 </>
@@ -766,7 +769,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                 <path d="m8.8 12 2.2 2.2 4.3-4.4" />
               </svg>
               <span>
-                {cancellationPolicy}. Tu pago queda resguardado por INVITÁ hasta la salida.
+                {cancellationPolicy}. Tu pago queda resguardado por INVITÁ hasta el día de la experiencia.
               </span>
             </p>
           </aside>

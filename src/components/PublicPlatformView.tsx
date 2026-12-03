@@ -409,7 +409,7 @@ export const PublicPlatformView: React.FC<PublicPlatformViewProps> = ({
               type="search"
               value={heroQuery}
               onChange={(e) => setHeroQuery(e.target.value)}
-              placeholder="Buscá un volcán, lago o ruta"
+              placeholder="Buscá una experiencia, lugar o actividad"
               aria-label="Buscar experiencias"
               tabIndex={showNavSearch ? 0 : -1}
             />
@@ -442,7 +442,7 @@ export const PublicPlatformView: React.FC<PublicPlatformViewProps> = ({
         {/* ============ HERO ============ */}
         <section className="hero">
           <h1>
-            Alguien ya planeó la aventura.{' '}
+            Alguien ya planeó la experiencia.{' '}
             <em className="acento">Vos solo llegá.</em>
           </h1>
           <form
@@ -465,7 +465,7 @@ export const PublicPlatformView: React.FC<PublicPlatformViewProps> = ({
               type="search"
               value={heroQuery}
               onChange={(e) => setHeroQuery(e.target.value)}
-              placeholder="Buscá un volcán, lago o ruta"
+              placeholder="Buscá una experiencia, lugar o actividad"
               aria-label="Buscar experiencias"
             />
             <button type="submit" className="btn btn-naranja">
@@ -531,7 +531,7 @@ export const PublicPlatformView: React.FC<PublicPlatformViewProps> = ({
           {/* ============ SALIDAS ============ */}
           <section className="bloque" id="salidas" ref={salidasSectionRef}>
             <div className="bloque-cabeza">
-              <h2 className="bloque-titulo">Salidas que se llenan rápido</h2>
+              <h2 className="bloque-titulo">Experiencias que se llenan rápido</h2>
               <div className="flechas">
                 <button
                   type="button"
@@ -565,7 +565,7 @@ export const PublicPlatformView: React.FC<PublicPlatformViewProps> = ({
                   </>
                 ) : (
                   <>
-                    Aún no hay salidas para <b>«{activeSearch.trim()}»</b>. Mirá
+                    Aún no hay experiencias para <b>«{activeSearch.trim()}»</b>. Mirá
                     estas otras
                   </>
                 )}{' '}
@@ -632,7 +632,7 @@ export const PublicPlatformView: React.FC<PublicPlatformViewProps> = ({
                 <h3>Anfitriones verificados</h3>
                 <p>
                   Validamos identidad, experiencia y equipo de seguridad de cada
-                  guía antes de que publique su primera ruta.
+                  anfitrión antes de que publique su primera experiencia.
                 </p>
               </article>
               <article className="ben">
@@ -665,8 +665,8 @@ export const PublicPlatformView: React.FC<PublicPlatformViewProps> = ({
                 </span>
                 <h3>Para ir solo o en grupo</h3>
                 <p>
-                  ¿Tus amigos cancelaron? Sumate a salidas abiertas y conocé
-                  exploradores con tu misma energía.
+                  ¿Tus amigos cancelaron? Sumate a experiencias abiertas y conocé
+                  gente con tu misma energía.
                 </p>
               </article>
             </div>
@@ -729,7 +729,7 @@ export const PublicPlatformView: React.FC<PublicPlatformViewProps> = ({
                         {host.insignia}
                       </span>{' '}
                       {isAgency
-                        ? `★ ${host.rating.toFixed(1)} · +${host.exploradoresAtendidos.toLocaleString('es-GT')} exploradores`
+                        ? `★ ${host.rating.toFixed(1)} · +${host.exploradoresAtendidos.toLocaleString('es-GT')} personas atendidas`
                         : host.especialidad}
                     </small>
                     <SocialLinksRow host={host} variant="public" />
@@ -745,7 +745,7 @@ export const PublicPlatformView: React.FC<PublicPlatformViewProps> = ({
               <div className="banner-txt">
                 <span className="banner-rotulo">Para guías y agencias</span>
                 <h2>
-                  ¿Tenés una ruta increíble? Llená tus cupos sin perseguir
+                  ¿Tenés una experiencia increíble? Llená tus cupos sin perseguir
                   clientes.
                 </h2>
                 <p>
@@ -882,7 +882,7 @@ export const PublicPlatformView: React.FC<PublicPlatformViewProps> = ({
               </p>
             </div>
             <div>
-              <h4>Exploradores</h4>
+              <h4>Para vos</h4>
               <a href="#salidas">Experiencias</a>
               <a href="#elementos">Los 5 elementos</a>
               <a href="#destinos">Destinos</a>

@@ -84,7 +84,7 @@ export const ReservationLookupPage: React.FC<ReservationLookupPageProps> = ({
               : 'Esperando confirmación del anfitrión',
         },
         {
-          label: 'Día de la salida',
+          label: 'Día de la experiencia',
           hecho: realizada,
           detalle: `${formatFechaReserva(reserva.fecha)}${reserva.horario ? ` · ${reserva.horario}` : ''}`,
         },
@@ -224,11 +224,11 @@ export const ReservationLookupPage: React.FC<ReservationLookupPageProps> = ({
                   <dd>{reserva.modalidad}</dd>
                 </div>
                 <div>
-                  <dt>Punto de salida</dt>
+                  <dt>Punto de encuentro</dt>
                   <dd>{reserva.puntoSalida}</dd>
                 </div>
                 <div>
-                  <dt>Exploradores</dt>
+                  <dt>Personas</dt>
                   <dd>{reserva.personas}</dd>
                 </div>
                 <div>

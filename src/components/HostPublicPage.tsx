@@ -119,7 +119,7 @@ export const HostPublicPage: React.FC<HostPublicPageProps> = ({
               </div>
               <div>
                 <b>{formatExplorers(host.exploradoresAtendidos)}</b>
-                <small>exploradores</small>
+                <small>personas atendidas</small>
               </div>
               <div>
                 <b>{hostExperiences.length}</b>

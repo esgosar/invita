@@ -86,7 +86,7 @@ export const ELEMENT_PROTOCOLS: Record<ElementType, { label: string; color: stri
   Fuego: {
     label: 'Fuego',
     color: '#F97316',
-    protocolo: 'Botiquín comprobable, radios en ruta y máximo de exploradores por guía.',
+    protocolo: 'Botiquín comprobable, radios en ruta y máximo de personas por guía.',
   },
   Aire: {
     label: 'Aire',
@@ -121,7 +121,7 @@ export const SAMPLE_REVIEWS = [
     nombre: 'Explorador/a de ejemplo',
     fecha: 'Ejemplo',
     nota: 5,
-    texto: 'Las reseñas aparecen aquí cuando los exploradores completan su salida en INVITÁ.',
+    texto: 'Las reseñas aparecen aquí cuando las personas viven su experiencia en INVITÁ.',
   },
 ];
 
@@ -147,7 +147,7 @@ const CURATED_DETAILS: Record<string, CuratedDetailEntry> = {
     galeria: ['/img/acatenango.webp', '/img/fuego2.webp', '/img/momento7.webp', '/img/momento1.webp', '/img/santamaria.webp'],
     resumen: 'El Volcán Acatenango (3,976 m) es el mejor mirador del Volcán de Fuego, uno de los más activos de Centroamérica. Subís acompañado por guías locales, dormís en la montaña si elegís camping y ves las erupciones de frente, al atardecer o al amanecer. Una de esas salidas que se cuentan por años.',
     destacados: ['Ves las erupciones del Volcán de Fuego de frente', 'Atardecer o amanecer sobre un mar de nubes a casi 4,000 m', 'Opción de acampar en la montaña con la mara', 'Guías certificados en primeros auxilios y radio en ruta'],
-    datos: { duracion: '1 a 2 días', idiomas: 'Español, inglés, portugués y lenguaje de señas', edad: 15, exigencia: 7, grupo: 'Máx. 14 exploradores', cancelacion: 'Cancelación gratis hasta 48 h antes', recogida: true, desnivel: '1,075 m', caminata: '8 horas' },
+    datos: { duracion: '1 a 2 días', idiomas: 'Español, inglés, portugués y lenguaje de señas', edad: 15, exigencia: 7, grupo: 'Máx. 14 personas', cancelacion: 'Cancelación gratis hasta 48 h antes', recogida: true, desnivel: '1,075 m', caminata: '8 horas' },
     modalidades: [
       { id: 'amanecer', nombre: 'Amanecer', desc: 'Ascenso nocturno para ver salir el sol en la cumbre.', duracion: '2 días · 1 noche', precios: { russ: 225, antigua: 225, chimal: 225, soledad: 150 } },
       { id: 'atardecer', nombre: 'Atardecer', desc: 'Subís de día y ves el atardecer con las erupciones.', duracion: '1 día', precios: { russ: 200, antigua: 200, chimal: 180, soledad: 160 } },
@@ -177,7 +177,7 @@ const CURATED_DETAILS: Record<string, CuratedDetailEntry> = {
     galeria: ['/img/momento7.webp', '/img/acatenango.webp', '/img/fuego2.webp', '/img/momento1.webp', '/img/santamaria.webp'],
     resumen: 'El Volcán de Pacaya (2,552 m) es uno de los volcanes activos más accesibles de Guatemala. La subida es corta, entre arena volcánica y campos de lava petrificada, hasta la meseta del cráter Mackenney. Allí asás malvaviscos con el calor de las rocas mientras ves el paisaje lunar. Ideal para tu primera salida.',
     destacados: ['Caminás sobre campos de lava petrificada', 'Asás malvaviscos con el calor del volcán', 'Subida corta: apta para principiantes y familias', 'Atardecer o amanecer con vista a Agua, Fuego y Acatenango'],
-    datos: { duracion: '1 día', idiomas: 'Español e inglés', edad: 5, exigencia: 3, grupo: 'Máx. 16 exploradores', cancelacion: 'Cancelación gratis hasta 72 h antes', recogida: true, desnivel: '350 m', caminata: '1 a 1.5 horas' },
+    datos: { duracion: '1 día', idiomas: 'Español e inglés', edad: 5, exigencia: 3, grupo: 'Máx. 16 personas', cancelacion: 'Cancelación gratis hasta 72 h antes', recogida: true, desnivel: '350 m', caminata: '1 a 1.5 horas' },
     modalidades: [
       { id: 'atardecer', nombre: 'Atardecer', desc: 'Subís por la tarde y bajás de noche viendo el brillo de la lava.', duracion: '1 día', precios: { russ: 200, antigua: 200, sales: 160 } },
       { id: 'amanecer', nombre: 'Amanecer', desc: 'Ascenso nocturno para el amanecer en la meseta.', duracion: '1 noche', precios: { russ: 200, sales: 150 } },
@@ -201,7 +201,7 @@ const CURATED_DETAILS: Record<string, CuratedDetailEntry> = {
     galeria: ['/img/momento6.webp', '/img/momento3.webp', '/img/momento4.webp', '/img/sanpedro.webp', '/img/momento2.webp'],
     resumen: 'Salimos de noche desde la Ciudad de Guatemala y despertamos en Petén para recorrer Tikal con tiempo, entre templos, plazas y selva. Por la tarde llegamos a la isla de Flores para ver el atardecer sobre el lago. El domingo nadamos en el Cráter Azul y seguimos hasta Río Dulce antes de regresar a la capital el lunes.',
     destacados: ['Templos mayas de Tikal entre la selva', 'Atardecer sobre el lago Petén Itzá en la isla de Flores', 'Nado en las aguas transparentes del Cráter Azul', 'Noche en Río Dulce y vista del Castillo de San Felipe'],
-    datos: { duracion: '4 días · 3 noches', idiomas: 'Español', edad: 8, exigencia: 4, grupo: 'Máx. 12 exploradores', cancelacion: 'Cancelación gratis hasta 7 días antes', recogida: true, desnivel: '—', caminata: 'Recorridos a pie de 2 a 5 horas' },
+    datos: { duracion: '4 días · 3 noches', idiomas: 'Español', edad: 8, exigencia: 4, grupo: 'Máx. 12 personas', cancelacion: 'Cancelación gratis hasta 7 días antes', recogida: true, desnivel: '—', caminata: 'Recorridos a pie de 2 a 5 horas' },
     modalidades: [{ id: 'ruta', nombre: 'Ruta completa', desc: 'Tikal, Flores, Cráter Azul y Río Dulce.', duracion: '4 días · 3 noches', precios: { capital: 1450 } }],
     puntosIds: ['capital'],
     destino: { nombre: 'Parque Nacional Tikal', lat: 17.2220, lng: -89.6237 },
@@ -257,7 +257,7 @@ const CURATED_DETAILS: Record<string, CuratedDetailEntry> = {
     galeria: ['/img/momento4.webp', '/img/atitlan.webp', '/img/sanpedro.webp', '/img/toliman.webp', '/img/rostromaya2.webp'],
     resumen: 'Lancha privada con música, DJ y la mara, recorriendo el Lago de Atitlán al atardecer. Paramos para nadar en Santa Cruz y vemos caer el sol detrás de los volcanes. Si vas solo, te sumás a un grupo abierto con tu misma energía.',
     destacados: ['Atardecer en el lago con DJ a bordo', 'Parada para nadar en Santa Cruz La Laguna', 'Perfecto para ir solo y conocer gente', 'Chalecos certificados para todos'],
-    datos: { duracion: '4 horas', idiomas: 'Español e inglés', edad: 18, exigencia: 1, grupo: 'Máx. 20 exploradores', cancelacion: 'Cancelación gratis hasta 48 h antes', recogida: false, desnivel: '—', caminata: 'Sin caminata' },
+    datos: { duracion: '4 horas', idiomas: 'Español e inglés', edad: 18, exigencia: 1, grupo: 'Máx. 20 personas', cancelacion: 'Cancelación gratis hasta 48 h antes', recogida: false, desnivel: '—', caminata: 'Sin caminata' },
     modalidades: [
       { id: 'abierta', nombre: 'Lancha compartida', desc: 'Te sumás a un grupo abierto.', duracion: '4 horas', precios: { pana: 375 } },
       { id: 'privada', nombre: 'Lancha privada', desc: 'Toda la lancha para tu grupo (precio por persona, mín. 8).', duracion: '4 horas', precios: { pana: 450 } },
@@ -276,7 +276,7 @@ const CURATED_DETAILS: Record<string, CuratedDetailEntry> = {
     galeria: ['/img/sanpedro.webp', '/img/atitlan.webp', '/img/momento4.webp', '/img/toliman.webp', '/img/rostromaya4.webp'],
     resumen: 'Remás en silencio por el Lago de Atitlán cuando el agua está quieta como un espejo. Salimos de San Pedro La Laguna, bordeamos la costa hasta el pie del Rostro Maya y volvemos con el sol ya arriba. Sin experiencia previa.',
     destacados: ['El lago en calma total al amanecer', 'Vista del Rostro Maya desde el agua', 'Kayaks dobles o individuales', 'Café y pan dulce al regresar'],
-    datos: { duracion: '3 horas', idiomas: 'Español e inglés', edad: 10, exigencia: 3, grupo: 'Máx. 10 exploradores', cancelacion: 'Cancelación gratis hasta 24 h antes', recogida: false, desnivel: '—', caminata: 'Sin caminata' },
+    datos: { duracion: '3 horas', idiomas: 'Español e inglés', edad: 10, exigencia: 3, grupo: 'Máx. 10 personas', cancelacion: 'Cancelación gratis hasta 24 h antes', recogida: false, desnivel: '—', caminata: 'Sin caminata' },
     modalidades: [{ id: 'amanecer', nombre: 'Kayak al amanecer', desc: 'Salida a las 5:30 am.', duracion: '3 horas', precios: { sanpedro: 220 } }],
     puntosIds: ['sanpedro'],
     destino: { nombre: 'Al pie del Rostro Maya', lat: 14.7150, lng: -91.2620 },
@@ -290,7 +290,7 @@ const CURATED_DETAILS: Record<string, CuratedDetailEntry> = {
     galeria: ['/img/momento3.webp', '/img/rony1.webp', '/img/quemado.webp', '/img/chuiraxamolo1.jpeg', '/img/atitlan.webp'],
     resumen: 'Pozas de agua turquesa escalonadas sobre un puente natural de piedra caliza, rodeadas de selva. Subimos al mirador, nadamos en las pozas, entramos con velas a la cueva K’an Ba y bajamos el río Cahabón en neumático.',
     destacados: ['Nado en las pozas turquesa de Semuc', 'Mirador El Narigón', 'Cueva K’an Ba con velas', 'Tubing por el río Cahabón'],
-    datos: { duracion: '3 días · 2 noches', idiomas: 'Español', edad: 8, exigencia: 4, grupo: 'Máx. 12 exploradores', cancelacion: 'Cancelación gratis hasta 5 días antes', recogida: true, desnivel: '—', caminata: '2 a 3 horas por día' },
+    datos: { duracion: '3 días · 2 noches', idiomas: 'Español', edad: 8, exigencia: 4, grupo: 'Máx. 12 personas', cancelacion: 'Cancelación gratis hasta 5 días antes', recogida: true, desnivel: '—', caminata: '2 a 3 horas por día' },
     modalidades: [{ id: 'ruta', nombre: 'Ruta completa', desc: 'Transporte, hospedaje y actividades.', duracion: '3 días · 2 noches', precios: { capital: 890, coban: 780 } }],
     puntosIds: ['capital', 'coban'],
     destino: { nombre: 'Semuc Champey', lat: 15.5333, lng: -89.9600 },
@@ -312,7 +312,7 @@ const CURATED_DETAILS: Record<string, CuratedDetailEntry> = {
     galeria: ['/img/momento2.webp', '/img/chuiraxamolo1.jpeg', '/img/rostromaya2.webp', '/img/atitlan.webp', '/img/momento6.webp'],
     resumen: 'Un recorrido a pie por Antigua Guatemala con una cocinera local: mercado, recetas tradicionales y una clase de cocina donde preparás pepián y tortillas a mano. Terminamos en el Cerro de la Cruz con la vista del Volcán de Agua.',
     destacados: ['Mercado de Antigua con una cocinera local', 'Clase de cocina: pepián y tortillas a mano', 'Historia del Arco de Santa Catalina', 'Atardecer en el Cerro de la Cruz'],
-    datos: { duracion: '5 horas', idiomas: 'Español e inglés', edad: 6, exigencia: 2, grupo: 'Máx. 10 exploradores', cancelacion: 'Cancelación gratis hasta 24 h antes', recogida: false, desnivel: '—', caminata: '2 km a pie' },
+    datos: { duracion: '5 horas', idiomas: 'Español e inglés', edad: 6, exigencia: 2, grupo: 'Máx. 10 personas', cancelacion: 'Cancelación gratis hasta 24 h antes', recogida: false, desnivel: '—', caminata: '2 km a pie' },
     modalidades: [{ id: 'clase', nombre: 'Recorrido y clase de cocina', desc: 'Incluye el almuerzo que vos mismo cocinás.', duracion: '5 horas', precios: { arco: 280 } }],
     puntosIds: ['arco'],
     destino: { nombre: 'Cerro de la Cruz', lat: 14.5660, lng: -90.7310 },
@@ -328,7 +328,7 @@ const CURATED_DETAILS: Record<string, CuratedDetailEntry> = {
     galeria: ['/img/chuiraxamolo1.jpeg', '/img/momento3.webp', '/img/momento6.webp', '/img/pablo1.webp', '/img/rony1.webp'],
     resumen: 'Aguas cristalinas rodeadas de montañas en Nentón, Huehuetenango. Navegamos en lancha comunitaria hacia las cascadas, exploramos cenotes turquesa y compartimos fogata nocturna en la sierra.',
     destacados: ['Laguna Brava y Cenotes de Candelaria', 'Lancha comunitaria con guías locales de la sierra', 'Fogata nocturna y camping bajo las estrellas', 'Ruta auténtica fuera del circuito masivo'],
-    datos: { duracion: '3 días · 2 noches', idiomas: 'Español', edad: 10, exigencia: 5, grupo: 'Máx. 10 exploradores', cancelacion: 'Cancelación gratis hasta 5 días antes', recogida: true, desnivel: '280 m', caminata: '3 horas diarias' },
+    datos: { duracion: '3 días · 2 noches', idiomas: 'Español', edad: 10, exigencia: 5, grupo: 'Máx. 10 personas', cancelacion: 'Cancelación gratis hasta 5 días antes', recogida: true, desnivel: '280 m', caminata: '3 horas diarias' },
     modalidades: [{ id: 'ruta', nombre: 'Expedición completa', desc: 'Laguna Brava, cascadas y Cenotes de Candelaria.', duracion: '3 días · 2 noches', precios: { capital: 890, huehue: 740 } }],
     puntosIds: ['capital', 'huehue'],
     destino: { nombre: 'Laguna Brava, Nentón', lat: 15.8260, lng: -91.5730 },
@@ -448,7 +448,7 @@ export function buildExperienceDetailViewModel(
       datos: {
         ...curated.datos,
         duracion: experience.duracion || curated.datos.duracion,
-        grupo: `Máx. ${experience.cuposTotales} exploradores`,
+        grupo: `Máx. ${experience.cuposTotales} personas`,
         ...(typeof experience.exigencia === 'number'
           ? {
               exigencia: Math.round(getExigenciaScore(experience)) / 10,
@@ -496,8 +496,8 @@ export function buildExperienceDetailViewModel(
           .filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lng))
           .map((p, idx) => ({
             id: p.id || `salida-${idx + 1}`,
-            nombre: p.nombre || `Punto de salida ${idx + 1}`,
-            zona: `Salida ${idx + 1}`,
+            nombre: p.nombre || `Punto de recogida ${idx + 1}`,
+            zona: `Recogida ${idx + 1}`,
             lat: p.lat,
             lng: p.lng,
           }))
@@ -530,7 +530,7 @@ export function buildExperienceDetailViewModel(
     resumen: experience.descripcion,
     destacados: [
       `Experiencia de ${protocolMeta.label} en ${experience.lugar || experience.destino}`,
-      `Grupo reducido de máximo ${experience.cuposTotales} exploradores`,
+      `Grupo reducido de máximo ${experience.cuposTotales} personas`,
       'Acompañamiento con anfitriones verificados por INVITÁ',
       ...(experience.incluye.slice(0, 2)),
     ],
@@ -543,7 +543,7 @@ export function buildExperienceDetailViewModel(
           ? formatAgeRange(experience.edadMin, experience.edadMax)
           : undefined,
       exigencia,
-      grupo: `Máx. ${experience.cuposTotales} exploradores`,
+      grupo: `Máx. ${experience.cuposTotales} personas`,
       cancelacion: 'Cancelación gratis hasta 48 h antes',
       recogida: experience.incluyeTransporte !== false,
       desnivel: 'Según ruta',
@@ -552,7 +552,7 @@ export function buildExperienceDetailViewModel(
     modalidades: [
       {
         id: 'estandar',
-        nombre: 'Salida grupal verificada',
+        nombre: 'Experiencia en grupo',
         desc: `${experience.duracion} · ${describeExigencia(exigenciaScore)}.`,
         duracion: experience.duracion,
         precios: Object.fromEntries(pickupPoints.map((p) => [p.id, basePrice])),
@@ -568,7 +568,7 @@ export function buildExperienceDetailViewModel(
       estandar: [
         {
           dia: 1,
-          titulo: 'Punto de encuentro y recorrido',
+          titulo: 'Itinerario',
           eventos: [
             ...(declaredPoints.length > 0
               ? declaredPoints.map((p, idx): [string, string, string] => [
@@ -602,13 +602,13 @@ export function buildExperienceDetailViewModel(
     incluye:
       experience.incluye && experience.incluye.length > 0
         ? experience.incluye
-        : ['Guía anfitrión verificado', 'Acompañamiento grupal'],
+        : ['Anfitrión verificado', 'Acompañamiento grupal'],
     noIncluye: ['Gastos personales y propinas', 'Alimentación no especificada'],
     llevar:
       Array.isArray(experience.llevar) && experience.llevar.length > 0
         ? experience.llevar
         : ['Ropa cómoda acorde al clima', 'Agua pura', 'Bloqueador solar', 'Documento de identificación'],
-    restricciones: ['Seguir siempre las indicaciones del guía anfitrión'],
+    restricciones: ['Seguir siempre las indicaciones del anfitrión'],
     protocolo: protocolMeta.protocolo,
   };
 }
