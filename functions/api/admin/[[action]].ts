@@ -5,6 +5,8 @@ import {
   toBase64Url,
   verifyBearerToken,
 } from '../../../shared/pagesAuth';
+import { verifyHostLogin } from '../../../shared/accounts';
+import { createD1Store } from '../../../shared/d1Store';
 
 
 interface EnvHostAccount {
@@ -144,19 +146,21 @@ export async function onRequest(context: {
     }
 
     if (!matchedSession) {
-      for (const acc of hostAccounts) {
-        if (
-          acc.username.trim().toLowerCase() === rawUsername &&
-          (await timingSafeEqualStrings(password, acc.password))
-        ) {
-          matchedSession = {
-            role: 'host',
-            username: acc.username.trim().toLowerCase(),
-            label: acc.label?.trim() || acc.username.trim(),
-            hostId: acc.hostId.trim(),
-          };
-          break;
-        }
+      // Cuentas de HOST_ACCOUNTS y cuentas creadas desde el panel (base D1)
+      const store = env.DB ? createD1Store(env.DB) : null;
+      try {
+        await store?.init();
+      } catch {
+        // sin base disponible: sólo HOST_ACCOUNTS
+      }
+      const acc = await verifyHostLogin(rawUsername, password, hostAccounts, store);
+      if (acc) {
+        matchedSession = {
+          role: 'host',
+          username: acc.username,
+          label: acc.label,
+          hostId: acc.hostId,
+        };
       }
     }
 

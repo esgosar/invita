@@ -33,6 +33,8 @@ export interface Host {
   websiteUrl?: string;
   /** Idiomas que habla el guía o la agencia. */
   idiomas?: string[];
+  /** Sólo agencias: guías que forman parte de su staff. */
+  staffIds?: string[];
 }
 
 export type ElementType = 'Fuego' | 'Agua' | 'Tierra' | 'Aire' | 'Espíritu';
@@ -131,7 +133,8 @@ export interface HostAccountSummary {
   hostId: string;
   username: string;
   label?: string;
-  source: 'env' | 'runtime';
+  /** env: definida en HOST_ACCOUNTS de Cloudflare · db: creada desde el panel */
+  source: 'env' | 'db';
 }
 
 

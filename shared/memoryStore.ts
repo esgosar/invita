@@ -3,6 +3,7 @@
  * Se guarda en un archivo JSON para no perder datos al reiniciar.
  */
 import type { Experience, Host, Reserva } from '../src/types/cms';
+import type { StoredAccount } from './accounts';
 import type { InvitaStore, StoredImage } from './invitaApi';
 
 interface Snapshot {
@@ -10,6 +11,7 @@ interface Snapshot {
   experiencias: Record<string, Experience>;
   imagenes: Record<string, StoredImage>;
   reservas: Record<string, Reserva>;
+  cuentas?: Record<string, StoredAccount>;
 }
 
 export function createMemoryStore(options: {
@@ -79,6 +81,20 @@ export function createMemoryStore(options: {
     },
     async updateReserva(r) {
       data.reservas[r.codigo] = clone(r);
+      persist();
+    },
+    async listAccounts() {
+      return clone(Object.values(data.cuentas || {}));
+    },
+    async getAccount(username) {
+      return data.cuentas?.[username] ? clone(data.cuentas[username]) : null;
+    },
+    async putAccount(a) {
+      data.cuentas = { ...(data.cuentas || {}), [a.username]: clone(a) };
+      persist();
+    },
+    async deleteAccount(username) {
+      if (data.cuentas) delete data.cuentas[username];
       persist();
     },
     async listReservas() {

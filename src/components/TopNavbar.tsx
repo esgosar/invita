@@ -78,14 +78,16 @@ export const TopNavbar: React.FC<TopNavbarProps> = ({
               </button>
             </>
           )}
-          <button
-            type="button"
-            onClick={onOpenPublicSite}
+          <a
+            href="/"
+            target="_blank"
+            rel="noopener"
             className={`${navBtnClass(false)} inline-flex items-center gap-1.5`}
+            title="Abrir el sitio público en otra pestaña"
           >
             <span>Ver sitio</span>
             <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
-          </button>
+          </a>
         </nav>
 
         {/* Zone 3: Primary CTA + Logout */}
@@ -141,13 +143,9 @@ export const TopNavbar: React.FC<TopNavbarProps> = ({
             </button>
           </>
         )}
-        <button
-          type="button"
-          onClick={onOpenPublicSite}
-          className={navBtnClass(false)}
-        >
+        <a href="/" target="_blank" rel="noopener" className={navBtnClass(false)}>
           Ver sitio
-        </button>
+        </a>
       </nav>
     </header>
   );

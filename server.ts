@@ -3,6 +3,7 @@ import express, { type NextFunction, type Request, type Response } from 'express
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { verifyHostLogin } from './shared/accounts';
 import { handleInvitaApi } from './shared/invitaApi';
 import { createMemoryStore } from './shared/memoryStore';
 
@@ -59,6 +60,7 @@ app.use(['/api/data', '/api/img', '/api/reservas'], async (req, res, next) => {
         const auth = r.headers.get('authorization') || '';
         return getSessionForToken(auth.startsWith('Bearer ') ? auth.slice(7).trim() : null);
       },
+      envAccounts: getEnvHostAccounts(),
     });
     if (!response) {
       next();
@@ -260,7 +262,7 @@ app.post('/api/admin/claim', (req, res) => {
   res.json({ ok: true, token, session });
 });
 
-app.post('/api/admin/login', (req, res) => {
+app.post('/api/admin/login', async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   if (!checkRateLimit(req)) {
     res.status(429).json({ error: 'Demasiados intentos. Esperá unos minutos.' });
@@ -315,17 +317,11 @@ app.post('/api/admin/login', (req, res) => {
   }
 
   // 3. Check Environment Host Accounts (HOST_ACCOUNTS)
+  // 3. HOST_ACCOUNTS + cuentas creadas/vinculadas desde el panel (misma lógica que Cloudflare)
   if (!matchedSession) {
-    for (const acc of getEnvHostAccounts()) {
-      if (acc.username.trim().toLowerCase() === rawUsername && timingSafeCompareText(password, acc.password)) {
-        matchedSession = {
-          role: 'host',
-          username: acc.username.trim().toLowerCase(),
-          label: acc.label?.trim() || acc.username.trim(),
-          hostId: acc.hostId.trim(),
-        };
-        break;
-      }
+    const acc = await verifyHostLogin(rawUsername, password, getEnvHostAccounts(), devStore);
+    if (acc) {
+      matchedSession = { role: 'host', username: acc.username, label: acc.label, hostId: acc.hostId };
     }
   }
 

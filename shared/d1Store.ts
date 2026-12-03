@@ -34,6 +34,13 @@ const SCHEMA = [
      data TEXT NOT NULL
    )`,
   'CREATE INDEX IF NOT EXISTS reservas_exp ON reservas (experiencia_id)',
+  `CREATE TABLE IF NOT EXISTS cuentas (
+     username TEXT PRIMARY KEY,
+     host_id TEXT NOT NULL,
+     label TEXT,
+     salt TEXT,
+     hash TEXT
+   )`,
 ];
 
 let schemaReady: Promise<void> | null = null;
@@ -168,6 +175,47 @@ export function createD1Store(db: D1Database | undefined): InvitaStore {
         .bind(r.codigo, r.estado, JSON.stringify(r))
         .run();
     },
+    async listAccounts() {
+      const res = await db!
+        .prepare('SELECT username, host_id, label, salt, hash FROM cuentas')
+        .all<{ username: string; host_id: string; label: string | null; salt: string | null; hash: string | null }>();
+      return res.results.map((r) => ({
+        username: r.username,
+        hostId: r.host_id,
+        label: r.label || undefined,
+        salt: r.salt || undefined,
+        hash: r.hash || undefined,
+      }));
+    },
+    async getAccount(username) {
+      const r = await db!
+        .prepare('SELECT username, host_id, label, salt, hash FROM cuentas WHERE username = ?1')
+        .bind(username)
+        .first<{ username: string; host_id: string; label: string | null; salt: string | null; hash: string | null }>();
+      return r
+        ? {
+            username: r.username,
+            hostId: r.host_id,
+            label: r.label || undefined,
+            salt: r.salt || undefined,
+            hash: r.hash || undefined,
+          }
+        : null;
+    },
+    async putAccount(a) {
+      await db!
+        .prepare(
+          `INSERT INTO cuentas (username, host_id, label, salt, hash) VALUES (?1, ?2, ?3, ?4, ?5)
+           ON CONFLICT(username) DO UPDATE SET host_id = excluded.host_id, label = excluded.label,
+             salt = excluded.salt, hash = excluded.hash`,
+        )
+        .bind(a.username, a.hostId, a.label ?? null, a.salt ?? null, a.hash ?? null)
+        .run();
+    },
+    async deleteAccount(username) {
+      await db!.prepare('DELETE FROM cuentas WHERE username = ?1').bind(username).run();
+    },
+
     async listReservas() {
       const res = await db!
         .prepare('SELECT data FROM reservas ORDER BY creada_en DESC LIMIT 1000')

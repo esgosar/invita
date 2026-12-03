@@ -419,7 +419,7 @@ export function validateHostInput(input: Partial<Host>): Record<string, string> 
     errors.biografia = 'Agregá una biografía breve (mínimo 10 caracteres).';
   }
   if (!input.fotoUrl || !input.fotoUrl.trim()) {
-    errors.fotoUrl = 'Seleccioná una imagen o ingresá una URL válida.';
+    errors.fotoUrl = 'Subí una foto o logo original.';
   }
   const rating = Number(input.rating);
   if (Number.isNaN(rating) || rating < 1 || rating > 5) {

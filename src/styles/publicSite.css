@@ -3771,3 +3771,67 @@ body.invita-public-body {
     font-size: 11px;
   }
 }
+
+/* Staff de agencias en el perfil público */
+.invita-public .anfp-parte {
+  margin: 6px 0 0;
+  font-size: 14px;
+  color: #334155;
+}
+
+.invita-public .anfp-staff {
+  margin-top: 40px;
+}
+
+.invita-public .anfp-staff h2 {
+  font-size: 24px;
+  margin: 0 0 16px;
+}
+
+.invita-public .anfp-staff h2 small {
+  font-size: 16px;
+  color: var(--suave);
+  font-weight: 600;
+}
+
+.invita-public .anfp-staff ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: 16px;
+}
+
+.invita-public .anfp-staff a {
+  display: grid;
+  gap: 2px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.invita-public .anfp-staff-foto {
+  display: block;
+  aspect-ratio: 1 / 1;
+  border-radius: var(--r-lg);
+  overflow: hidden;
+  background: var(--superficie-2);
+  margin-bottom: 6px;
+}
+
+.invita-public .anfp-staff-foto img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 25%;
+}
+
+.invita-public .anfp-staff a:hover b {
+  color: var(--terracota-osc);
+  text-decoration: underline;
+}
+
+.invita-public .anfp-staff small {
+  font-size: 12.5px;
+  color: var(--suave);
+}

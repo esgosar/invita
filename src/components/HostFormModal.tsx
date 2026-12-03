@@ -1,8 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Camera, Check, Languages, Plus, Upload, X } from 'lucide-react';
+import { Camera, Check, KeyRound, Languages, Plus, Upload, Users, X } from 'lucide-react';
 import type { Host, HostInsignia, HostStatus, HostType } from '../types/cms';
 import {
-  INVITA_IMAGE_PRESETS,
   LANGUAGE_OPTIONS,
   validateHostInput,
 } from '../utils/cmsLogic';
@@ -13,6 +12,11 @@ import { SmartNumberInput } from './SmartNumberInput';
 interface HostFormModalProps {
   isOpen: boolean;
   initialHost: Host | null;
+  /** Todos los anfitriones (para elegir el staff de una agencia). */
+  hosts?: Host[];
+  /** Usuarios con los que entra este anfitrión. */
+  accessUsernames?: string[];
+  onManageAccess?: (host: Host) => void;
   onClose: () => void;
   onSave: (payload: Omit<Host, 'id'> & { id?: string }) => Promise<void>;
 }
@@ -22,7 +26,7 @@ const EMPTY_HOST = (): Omit<Host, 'id'> => ({
   nombre: '',
   insignia: 'Verificado',
   especialidad: '',
-  fotoUrl: '/img/jef1.webp',
+  fotoUrl: '',
   biografia: '',
   rating: 4.9,
   exploradoresAtendidos: 120,
@@ -38,6 +42,9 @@ const EMPTY_HOST = (): Omit<Host, 'id'> => ({
 export const HostFormModal: React.FC<HostFormModalProps> = ({
   isOpen,
   initialHost,
+  hosts = [],
+  accessUsernames = [],
+  onManageAccess,
   onClose,
   onSave,
 }) => {
@@ -69,7 +76,6 @@ export const HostFormModal: React.FC<HostFormModalProps> = ({
 
   if (!isOpen) return null;
 
-  const hostPresets = INVITA_IMAGE_PRESETS.filter((p) => p.category === 'host');
 
   const handlePhotoFileChange = async (
     e: React.ChangeEvent<HTMLInputElement>,
@@ -227,60 +233,10 @@ export const HostFormModal: React.FC<HostFormModalProps> = ({
             />
           </div>
 
-          {/* Foto URL + Presets */}
-          <div>
-            <label
-              htmlFor="host-foto"
-              className="block text-xs font-bold text-[#0F291E] mb-1"
-            >
-              Foto o avatar (URL directa, subida desde tu compu o galería INVITÁ)
-            </label>
-            <div className="flex gap-2">
-              <input
-                id="host-foto"
-                type="text"
-                value={form.fotoUrl}
-                onChange={(e) => {
-                  setForm({ ...form, fotoUrl: e.target.value });
-                  setErrors({ ...errors, fotoUrl: '' });
-                  setUploadNotice('');
-                }}
-                placeholder="https://... o /img/jef1.webp"
-                className="flex-1 h-10 px-3 rounded-lg border border-[#CBD5E1] text-sm focus:outline-none focus:border-[#0F291E]"
-              />
-              <button
-                type="button"
-                onClick={() => fileInputRef.current?.click()}
-                disabled={uploadingPhoto}
-                className="px-3 h-10 rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] hover:bg-[#F1F5F9] text-xs font-semibold text-[#0F291E] whitespace-nowrap shrink-0"
-              >
-                Elegir archivo
-              </button>
-            </div>
-            {errors.fotoUrl && (
-              <p className="mt-1 text-xs text-[#DC2626]">{errors.fotoUrl}</p>
-            )}
-            <div className="flex flex-wrap gap-1.5 mt-2">
-              {hostPresets.map((preset) => (
-                <button
-                  key={preset.url}
-                  type="button"
-                  onClick={() => {
-                    setForm({ ...form, fotoUrl: preset.url });
-                    setErrors({ ...errors, fotoUrl: '' });
-                    setUploadNotice('');
-                  }}
-                  className={`px-2.5 py-1 rounded-md text-[11px] font-semibold border transition-colors ${
-                    form.fotoUrl === preset.url
-                      ? 'bg-[#0F291E] text-white border-[#0F291E]'
-                      : 'bg-[#F6F5F1] text-[#334155] border-[#E5E3DC]'
-                  }`}
-                >
-                  {preset.label}
-                </button>
-              ))}
-            </div>
-          </div>
+          {errors.fotoUrl && <p className="-mt-2 text-xs text-[#DC2626]">{errors.fotoUrl}</p>}
+          <p className="-mt-2 text-[11px] text-[#64748B]">
+            Usá una foto o logo propio: subilo desde tu dispositivo.
+          </p>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
@@ -372,6 +328,90 @@ export const HostFormModal: React.FC<HostFormModalProps> = ({
               </p>
             )}
           </div>
+
+          {form.id && onManageAccess && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E5E3DC] bg-[#FAF9F6] p-3">
+              <div className="min-w-0">
+                <span className="flex items-center gap-1.5 text-xs font-bold text-[#0F291E]">
+                  <KeyRound className="w-3.5 h-3.5" aria-hidden="true" />
+                  Usuario de acceso
+                </span>
+                <p className="text-xs text-[#475569] mt-0.5 truncate">
+                  {accessUsernames.length > 0
+                    ? accessUsernames.map((u) => `@${u}`).join(', ')
+                    : 'Sin usuario: todavía no puede entrar al panel.'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => onManageAccess(form as Host)}
+                className="px-3 py-1.5 rounded-lg border border-[#CBD5E1] bg-white text-xs font-bold text-[#0F291E] hover:bg-[#F1F5F9]"
+              >
+                {accessUsernames.length > 0 ? 'Cambiar usuario' : 'Asignar usuario'}
+              </button>
+            </div>
+          )}
+
+          {form.tipo === 'Agencia' && (
+            <div className="rounded-xl border border-[#E5E3DC] p-3 space-y-2">
+              <span className="flex items-center gap-1.5 text-xs font-bold text-[#0F291E]">
+                <Users className="w-3.5 h-3.5" aria-hidden="true" />
+                Staff de la agencia ({(form.staffIds || []).length})
+              </span>
+              {(() => {
+                const guides = hosts.filter((h) => h.tipo === 'Guía Individual' && h.id !== form.id);
+                if (guides.length === 0) {
+                  return (
+                    <p className="text-xs text-[#64748B]">
+                      Todavía no hay guías individuales. Creá primero sus perfiles y después asocialos aquí.
+                    </p>
+                  );
+                }
+                return (
+                  <ul className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                    {guides.map((g) => {
+                      const active = (form.staffIds || []).includes(g.id);
+                      const otherAgency = hosts.find(
+                        (h) => h.id !== form.id && h.tipo === 'Agencia' && (h.staffIds || []).includes(g.id),
+                      );
+                      return (
+                        <li key={g.id}>
+                          <button
+                            type="button"
+                            aria-pressed={active}
+                            onClick={() =>
+                              setForm({
+                                ...form,
+                                staffIds: active
+                                  ? (form.staffIds || []).filter((id) => id !== g.id)
+                                  : [...(form.staffIds || []), g.id],
+                              })
+                            }
+                            className={`w-full flex items-center gap-2 rounded-lg border px-2 py-1.5 text-left transition-colors ${
+                              active
+                                ? 'border-[#0F291E] bg-[#0F291E] text-white'
+                                : 'border-[#E5E3DC] bg-white hover:border-[#0F291E]/40'
+                            }`}
+                          >
+                            <span className="w-8 h-8 rounded-full overflow-hidden bg-[#141917] shrink-0">
+                              <ResilientImage src={g.fotoUrl} alt="" variant="avatar" className="w-full h-full" />
+                            </span>
+                            <span className="min-w-0 flex-1">
+                              <span className="block text-sm font-semibold truncate">{g.nombre}</span>
+                              <span className={`block text-[11px] truncate ${active ? 'text-white/75' : 'text-[#64748B]'}`}>
+                                {otherAgency && !active ? `En el staff de ${otherAgency.nombre}` : g.especialidad}
+                              </span>
+                            </span>
+                            {active && <Check className="w-4 h-4 shrink-0" aria-hidden="true" />}
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                );
+              })()}
+            </div>
+          )}
 
           <div>
             <span className="flex items-center gap-1.5 text-xs font-bold text-[#0F291E] mb-1">

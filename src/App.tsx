@@ -101,7 +101,7 @@ export function App() {
 
   const loadHostAccounts = async (token: string) => {
     try {
-      const res = await fetch('/api/admin/host-accounts', {
+      const res = await fetch('/api/cuentas', {
         headers: { Authorization: `Bearer ${token}` },
         cache: 'no-store',
       });
@@ -487,17 +487,20 @@ export function App() {
     showToast(`Perfil de ${host.nombre} eliminado.`);
   };
 
+  /**
+   * Vincula una cuenta existente a un anfitrión (sin clave) o crea una cuenta
+   * nueva (con clave). Las cuentas se guardan en la base de datos.
+   */
   const handleSaveHostCredentials = async (payload: {
     hostId: string;
     username: string;
-    password: string;
-    label: string;
-  }): Promise<{ ok: boolean; error?: string; pagesOnly?: boolean }> => {
+    password?: string;
+  }): Promise<{ ok: boolean; error?: string }> => {
     if (!adminToken || session?.role !== 'admin') {
       return { ok: false, error: 'Permisos insuficientes.' };
     }
     try {
-      const res = await fetch('/api/admin/host-accounts', {
+      const res = await fetch('/api/cuentas', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -507,32 +510,31 @@ export function App() {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        return {
-          ok: false,
-          error: data.error || 'No se pudo guardar el acceso.',
-          pagesOnly: res.status === 501,
-        };
+        return { ok: false, error: data.error || 'No se pudo guardar el acceso.' };
       }
-      await loadHostAccounts(adminToken);
-      showToast(`Acceso habilitado para ${payload.label} (@${payload.username}).`);
+      setHostAccounts(Array.isArray(data.accounts) ? data.accounts : []);
+      const hostName = hosts.find((h) => h.id === payload.hostId)?.nombre || 'el anfitrión';
+      showToast(
+        payload.password
+          ? `Cuenta @${payload.username} creada para ${hostName}.`
+          : `Cuenta @${payload.username} vinculada a ${hostName}.`,
+      );
       return { ok: true };
     } catch {
       return { ok: false, error: 'Error de conexión con el servidor.' };
     }
   };
 
-  const handleRemoveHostCredentials = async (hostId: string) => {
+  const handleRemoveHostCredentials = async (username: string) => {
     if (!adminToken || session?.role !== 'admin') return;
-    try {
-      await fetch(`/api/admin/host-accounts/${encodeURIComponent(hostId)}`, {
-        method: 'DELETE',
-        headers: { Authorization: `Bearer ${adminToken}` },
-      });
-      await loadHostAccounts(adminToken);
-      showToast('Acceso revocado.');
-    } catch {
-      // ignore
-    }
+    const res = await fetch(`/api/cuentas/${encodeURIComponent(username)}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'No se pudo quitar el acceso.');
+    setHostAccounts(Array.isArray(data.accounts) ? data.accounts : []);
+    showToast(`Cuenta @${username} desvinculada.`);
   };
 
   // Backup handlers (admin only)

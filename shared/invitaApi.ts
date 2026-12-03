@@ -26,13 +26,20 @@ import type {
   ReservaEstado,
   ReservaPublica,
 } from '../src/types/cms';
+import {
+  type AccountStore,
+  type EnvHostAccount,
+  hashPassword,
+  listAllAccounts,
+  normalizeUsername,
+} from './accounts';
 
 export interface StoredImage {
   mime: string;
   base64: string;
 }
 
-export interface InvitaStore {
+export interface InvitaStore extends AccountStore {
   /** false cuando no hay base de datos configurada (p. ej. falta el binding D1). */
   readonly configured: boolean;
   init(): Promise<void>;
@@ -60,6 +67,8 @@ export interface InvitaStore {
 export interface ApiContext {
   store: InvitaStore;
   getSession: (request: Request) => Promise<AuthSession | null>;
+  /** Cuentas definidas en la variable HOST_ACCOUNTS. */
+  envAccounts?: EnvHostAccount[];
 }
 
 const MAX_IMAGE_BASE64 = 1_900_000;
@@ -290,7 +299,7 @@ async function requireSession(ctx: ApiContext, request: Request, role?: 'admin')
 export async function handleInvitaApi(request: Request, ctx: ApiContext): Promise<Response | null> {
   const url = new URL(request.url);
   const parts = url.pathname.replace(/\/+$/, '').split('/').filter(Boolean); // ["api", ...]
-  if (parts[0] !== 'api' || !['data', 'img', 'reservas'].includes(parts[1])) return null;
+  if (parts[0] !== 'api' || !['data', 'img', 'reservas', 'cuentas'].includes(parts[1])) return null;
   const method = request.method.toUpperCase();
   const { store } = ctx;
 
@@ -409,6 +418,69 @@ export async function handleInvitaApi(request: Request, ctx: ApiContext): Promis
           'Cache-Control': 'public, max-age=31536000, immutable',
         },
       });
+    }
+
+    /* ---------------- Cuentas de anfitriones (sólo admin) ---------------- */
+    if (parts[1] === 'cuentas') {
+      await requireSession(ctx, request, 'admin');
+      const env = ctx.envAccounts || [];
+      const username = normalizeUsername(decodeURIComponent(parts[2] || ''));
+
+      if (!username && method === 'GET') {
+        return json({ accounts: await listAllAccounts(env, store) });
+      }
+
+      if (!username && method === 'POST') {
+        const body = await readJson<{ username?: string; password?: string; hostId?: string }>(request);
+        const user = normalizeUsername(body.username || '');
+        const hostId = String(body.hostId || '').trim();
+        const password = String(body.password || '');
+        if (!/^[a-z0-9._-]{2,32}$/.test(user)) {
+          throw new HttpError(400, 'El usuario debe tener de 2 a 32 letras, números, punto o guion.');
+        }
+        const hosts = await store.listHosts();
+        const host = hosts.find((h) => h.id === hostId);
+        if (!host) throw new HttpError(404, 'No encontramos ese anfitrión.');
+        const isEnv = env.some((e) => normalizeUsername(e.username) === user);
+        const existing = await store.getAccount(user);
+
+        if (password) {
+          if (isEnv) {
+            throw new HttpError(
+              409,
+              'Ese usuario está definido en HOST_ACCOUNTS de Cloudflare: su clave se cambia ahí. Podés vincularlo sin escribir clave.',
+            );
+          }
+          if (password.length < 6) throw new HttpError(400, 'La clave debe tener al menos 6 caracteres.');
+          const { salt, hash } = await hashPassword(password);
+          await store.putAccount({ username: user, hostId, label: host.nombre, salt, hash });
+        } else {
+          // Vincular una cuenta que ya existe, con su clave ya guardada
+          if (!isEnv && !existing?.hash) {
+            throw new HttpError(404, 'Ese usuario no existe. Escribí una clave para crearlo.');
+          }
+          await store.putAccount({
+            username: user,
+            hostId,
+            label: existing?.hash ? host.nombre : existing?.label || host.nombre,
+            salt: existing?.salt,
+            hash: existing?.hash,
+          });
+        }
+        return json({ accounts: await listAllAccounts(env, store) });
+      }
+
+      if (username && method === 'DELETE') {
+        const isEnv = env.some((e) => normalizeUsername(e.username) === username);
+        if (isEnv) {
+          // No se puede borrar una cuenta de HOST_ACCOUNTS: se deja sin anfitrión
+          await store.putAccount({ username, hostId: '' });
+        } else {
+          await store.deleteAccount(username);
+        }
+        return json({ accounts: await listAllAccounts(env, store) });
+      }
+      throw new HttpError(404, 'Ruta no encontrada.');
     }
 
     /* ---------------- Reservas ---------------- */

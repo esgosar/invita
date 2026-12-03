@@ -8,7 +8,7 @@ import {
   resolveExperienceHosts,
 } from '../utils/cmsLogic';
 import { HostSellos } from './HostSellos';
-import { HostNameLinks } from './HostNameLinks';
+import { goToHostProfile, HostNameLinks, hostProfileHref } from './HostNameLinks';
 import { PublicSimpleHeader } from './PublicSimpleHeader';
 import { ResilientImage } from './ResilientImage';
 import { SocialLinksRow } from './SocialLinksRow';
@@ -101,6 +101,16 @@ export const HostPublicPage: React.FC<HostPublicPageProps> = ({
               <HostSellos host={host} />
             </div>
             {host.especialidad && <p className="anfp-esp">{host.especialidad}</p>}
+            {(() => {
+              const agencias = hosts.filter(
+                (h) => h.tipo === 'Agencia' && (h.staffIds || []).includes(host.id),
+              );
+              return agencias.length > 0 ? (
+                <p className="anfp-parte">
+                  Forma parte del staff de <HostNameLinks hosts={agencias} />
+                </p>
+              ) : null;
+            })()}
             {host.biografia && <p className="anfp-bio">{host.biografia}</p>}
             <div className="anfp-num">
               <div>
@@ -125,6 +135,41 @@ export const HostPublicPage: React.FC<HostPublicPageProps> = ({
             <SocialLinksRow host={host} variant="public" />
           </div>
         </section>
+
+        {isAgency &&
+          (() => {
+            const staff = (host.staffIds || [])
+              .map((id) => hosts.find((h) => h.id === id))
+              .filter((h): h is Host => Boolean(h) && h!.estado !== 'Inactivo');
+            if (staff.length === 0) return null;
+            return (
+              <section className="anfp-staff">
+                <h2>
+                  Staff de {host.nombre} <small>({staff.length})</small>
+                </h2>
+                <ul>
+                  {staff.map((g) => (
+                    <li key={g.id}>
+                      <a
+                        href={hostProfileHref(g.id)}
+                        onClick={(e) => {
+                          e.preventDefault();
+                          goToHostProfile(g.id);
+                        }}
+                      >
+                        <span className="anfp-staff-foto">
+                          <ResilientImage src={g.fotoUrl} alt="" variant="avatar" />
+                        </span>
+                        <b>{g.nombre}</b>
+                        <small>{g.especialidad}</small>
+                        {g.idiomas && g.idiomas.length > 0 && <small>{g.idiomas.join(', ')}</small>}
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            );
+          })()}
 
         <section className="anfp-exps">
           <h2>
