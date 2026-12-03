@@ -24,7 +24,10 @@ import {
   ELEMENT_ORDER,
   ELEMENTS_META,
   findReusedImages,
+  format24hTo12h,
   getExigenciaScore,
+  parseTimeSlotMinutes,
+  sortTimeSlots,
   getExperienceElements,
   isDurationLessThanOneDay,
   parseDurationText,
@@ -35,12 +38,11 @@ import {
 import { ExperienceCard } from './ExperienceCard';
 import { hasCuratedItinerary } from '../utils/experienceDetails';
 import { DeparturePointsEditor } from './DeparturePointsEditor';
+import { WhenSection } from './WhenSection';
 import { ExperienceGalleryManager } from './ExperienceGalleryManager';
 import { LocationSearchMap, type MapMarker } from './LocationSearchMap';
 import { MultiHostSelector } from './MultiHostSelector';
-import { RepeatCalendarPicker } from './RepeatCalendarPicker';
 import { SmartNumberInput } from './SmartNumberInput';
-import { TimeSlotPickerMenu } from './TimeSlotPickerMenu';
 
 interface ExperienceFormModalProps {
   isOpen: boolean;
@@ -61,7 +63,7 @@ const EMPTY_FORM = (): Omit<Experience, 'id'> => ({
   incluyeTransporte: false,
   puntosSalida: [],
   precioGTQ: 550,
-  fechaSalida: '2026-12-28',
+  fechaSalida: '',
   duracion: '1 día',
   duracionDias: 1,
   duracionHoras: 3,
@@ -76,7 +78,7 @@ const EMPTY_FORM = (): Omit<Experience, 'id'> => ({
   galeriaImagenes: [],
   seRepite: false,
   fechasRepeticion: [],
-  esMenorAUnDia: false,
+  esMenorAUnDia: true,
   horariosDisponibles: [],
   descripcion: '',
   incluye: ['Guías certificados'],
@@ -241,6 +243,21 @@ const ListEditor: React.FC<{
   );
 };
 
+/** "08:00 am" → "08:00" */
+function slotTo24(slot?: string): string | undefined {
+  if (!slot) return undefined;
+  const mins = parseTimeSlotMinutes(slot);
+  if (!Number.isFinite(mins)) return undefined;
+  return `${String(Math.floor(mins / 60)).padStart(2, '0')}:${String(mins % 60).padStart(2, '0')}`;
+}
+
+/** "08:00" + 3 → "11:00" */
+function addHoursTo24(hhmm: string, horas: number): string {
+  const [h, m] = hhmm.split(':').map(Number);
+  const total = (h * 60 + m + horas * 60) % (24 * 60);
+  return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
+}
+
 /** Dónde está cada campo, para llevar al usuario a lo primero que falta. */
 const ERROR_TARGET: Record<string, string> = {
   titulo: 'exp-titulo',
@@ -249,13 +266,13 @@ const ERROR_TARGET: Record<string, string> = {
   puntosSalida: 'exp-salida-search',
   horaDestino: 'exp-hora-destino',
   precioGTQ: 'exp-precio',
-  fechaSalida: 'exp-fecha',
+  fechaSalida: 'exp-cuando-dias',
   cuposTotales: 'exp-cupos-totales',
   cuposDisponibles: 'exp-cupos-disp',
   edad: 'exp-edad-min',
-  duracion: 'exp-duracion-box',
-  horariosDisponibles: 'exp-duracion-box',
-  fechasRepeticion: 'exp-repite-box',
+  duracion: 'exp-cuando',
+  horariosDisponibles: 'exp-hora-inicio',
+  fechasRepeticion: 'exp-cuando-dias',
   imagenPrincipal: 'exp-fotos',
   descripcion: 'exp-descripcion',
   anfitrionesIds: 'exp-anfitriones',
@@ -298,14 +315,17 @@ export const ExperienceFormModal: React.FC<ExperienceFormModalProps> = ({
           ? [...initialExperience.galeriaImagenes]
           : [],
         seRepite: Boolean(initialExperience.seRepite),
-        fechasRepeticion: Array.isArray(initialExperience.fechasRepeticion)
-          ? [...initialExperience.fechasRepeticion]
-          : [],
         esMenorAUnDia: inferredSubDay,
         horariosDisponibles: Array.isArray(initialExperience.horariosDisponibles)
           ? [...initialExperience.horariosDisponibles]
           : [],
         elementos: getExperienceElements(initialExperience),
+        fechasRepeticion:
+          initialExperience.seRepite && (initialExperience.fechasRepeticion || []).length > 0
+            ? [...(initialExperience.fechasRepeticion || [])]
+            : initialExperience.fechaSalida
+              ? [initialExperience.fechaSalida]
+              : [],
         puntosSalida: Array.isArray(initialExperience.puntosSalida)
           ? initialExperience.puntosSalida.map((p) => ({ ...p }))
           : [],
@@ -386,8 +406,36 @@ export const ExperienceFormModal: React.FC<ExperienceFormModalProps> = ({
       form.invitacionesPendientesIds || [],
       lockedHostId,
     );
-    const extras = normalizeExperienceExtras(form);
     const incluyeTransporte = Boolean(form.incluyeTransporte);
+    // Fechas: los días marcados en el calendario
+    const fechasSel = Array.from(new Set(form.fechasRepeticion || [])).sort();
+    // Horario: sin transporte lo elige el anfitrión; con transporte lo marca la primera salida
+    const puntos = incluyeTransporte ? form.puntosSalida || [] : [];
+    const primeraSalida = puntos.find((p) => p.hora)?.hora;
+    const horarios = lessThanDay
+      ? incluyeTransporte
+        ? primeraSalida
+          ? [format24hTo12h(primeraSalida)]
+          : []
+        : sortTimeSlots(form.horariosDisponibles || [])
+      : [];
+    const inicio = incluyeTransporte
+      ? primeraSalida
+      : lessThanDay
+        ? slotTo24(horarios[0])
+        : form.horaDestino;
+    const horaDestino = incluyeTransporte ? form.horaDestino : inicio;
+    const horaFin =
+      lessThanDay && inicio ? addHoursTo24(inicio, form.duracionHoras || 1) : undefined;
+    const derived = {
+      ...form,
+      fechaSalida: fechasSel[0] || '',
+      seRepite: fechasSel.length > 1,
+      fechasRepeticion: fechasSel,
+      esMenorAUnDia: lessThanDay,
+      horariosDisponibles: horarios,
+    };
+    const extras = normalizeExperienceExtras(derived);
     const { destacada: _d, idealParaGrupo: _g, ...rest } = form;
     void _d;
     void _g;
@@ -396,6 +444,9 @@ export const ExperienceFormModal: React.FC<ExperienceFormModalProps> = ({
     return {
       ...rest,
       ...extras,
+      fechaSalida: derived.fechaSalida,
+      horaDestino,
+      horaFin,
       elementos: selectedElements,
       elemento: selectedElements[0] || form.elemento,
       exigencia,
@@ -416,6 +467,21 @@ export const ExperienceFormModal: React.FC<ExperienceFormModalProps> = ({
   const validate = (payload: ReturnType<typeof buildPayload>) => {
     const validation = validateExperienceInput(payload);
     if (curatedItinerary) delete validation.horaDestino;
+    // Con transporte la hora sale de los puntos de salida (ya se valida ahí)
+    if (form.incluyeTransporte) delete validation.horariosDisponibles;
+    // Mismo orden que el formulario, así "lo primero que falta" es lo de más arriba
+    const ORDER = [
+      'titulo', 'elementos', 'destino',
+      'duracion', 'fechaSalida', 'fechasRepeticion', 'horariosDisponibles',
+      ...(form.incluyeTransporte ? ['puntosSalida', 'horaDestino'] : ['horaDestino', 'puntosSalida']),
+      'precioGTQ', 'cuposTotales', 'cuposDisponibles', 'edad',
+      'imagenPrincipal', 'descripcion', 'anfitrionesIds',
+    ];
+    const sortedValidation: Record<string, string> = {};
+    for (const k of ORDER) if (validation[k]) sortedValidation[k] = validation[k];
+    for (const [k, v] of Object.entries(validation)) if (!sortedValidation[k]) sortedValidation[k] = v;
+    Object.keys(validation).forEach((k) => delete validation[k]);
+    Object.assign(validation, sortedValidation);
     const reused = findReusedImages(
       [payload.imagenPrincipal, ...(payload.galeriaImagenes || [])],
       experiences,
@@ -445,7 +511,9 @@ export const ExperienceFormModal: React.FC<ExperienceFormModalProps> = ({
   const firstMissing = Object.entries(liveErrors)[0];
 
   const goToField = (key: string) => {
-    const el = document.getElementById(ERROR_TARGET[key] || '');
+    const el =
+      document.getElementById(ERROR_TARGET[key] || '') ||
+      (key === 'horaDestino' ? document.getElementById('exp-hora-inicio') : null);
     if (!el) return;
     el.scrollIntoView({ behavior: 'smooth', block: 'center' });
     if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) {
@@ -497,7 +565,7 @@ export const ExperienceFormModal: React.FC<ExperienceFormModalProps> = ({
               {isEditing
                 ? 'Editar experiencia'
                 : isDuplicate
-                  ? 'Nueva salida (copia)'
+                  ? 'Nueva experiencia (copia)'
                   : 'Crear nueva experiencia'}
             </h2>
             <p className="text-xs text-[#64748B]">
@@ -532,7 +600,7 @@ export const ExperienceFormModal: React.FC<ExperienceFormModalProps> = ({
                       setForm({ ...form, titulo: e.target.value });
                       setErrors({ ...errors, titulo: '' });
                     }}
-                    placeholder="Ej. Amanecer en la cumbre del Acatenango"
+                    placeholder="Ej. Fogata con historias junto al lago"
                     className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1] text-sm focus:outline-none focus:border-[#0F291E]"
                   />
                   {errors.titulo && (
@@ -654,6 +722,44 @@ export const ExperienceFormModal: React.FC<ExperienceFormModalProps> = ({
                 </div>
               </section>
 
+              {/* Cuándo */}
+              <section id="exp-cuando" className="bg-white rounded-2xl border border-[#E5E3DC] p-5 space-y-3">
+                <Question hint="Duración, días y horario, en ese orden.">
+                  <span className="inline-flex items-center gap-1.5">
+                    <CalendarDays className="w-4 h-4 text-[#EA580C]" aria-hidden="true" />
+                    ¿Cuándo se vive?
+                  </span>
+                </Question>
+                <WhenSection
+                  lessThanDay={lessThanDay}
+                  horas={form.duracionHoras || 1}
+                  dias={form.duracionDias || 1}
+                  fechas={form.fechasRepeticion || []}
+                  horarios={form.horariosDisponibles || []}
+                  horaInicio={form.incluyeTransporte ? undefined : form.horaDestino}
+                  incluyeTransporte={Boolean(form.incluyeTransporte)}
+                  errors={errors}
+                  onChange={(patch) => {
+                    setForm({
+                      ...form,
+                      ...(patch.lessThanDay !== undefined ? { esMenorAUnDia: patch.lessThanDay } : {}),
+                      ...(patch.horas !== undefined ? { duracionHoras: patch.horas } : {}),
+                      ...(patch.dias !== undefined ? { duracionDias: patch.dias } : {}),
+                      ...(patch.fechas !== undefined ? { fechasRepeticion: patch.fechas } : {}),
+                      ...(patch.horarios !== undefined ? { horariosDisponibles: patch.horarios } : {}),
+                      ...(patch.horaInicio !== undefined ? { horaDestino: patch.horaInicio } : {}),
+                    });
+                    setErrors({
+                      ...errors,
+                      fechaSalida: '',
+                      horariosDisponibles: '',
+                      horaDestino: '',
+                      duracion: '',
+                    });
+                  }}
+                />
+              </section>
+
               {/* Transporte */}
               <section className="bg-white rounded-2xl border border-[#E5E3DC] p-5 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -686,58 +792,34 @@ export const ExperienceFormModal: React.FC<ExperienceFormModalProps> = ({
                       }}
                       error={errors.puntosSalida}
                     />
+                    {!curatedItinerary && (
+                      <div>
+                        <Question
+                          htmlFor="exp-hora-destino"
+                          hint="Así se arma el itinerario que ve el cliente."
+                        >
+                          ¿A qué hora llegan al lugar?
+                        </Question>
+                        <input
+                          id="exp-hora-destino"
+                          type="time"
+                          value={form.horaDestino || ''}
+                          onChange={(e) => {
+                            setForm({ ...form, horaDestino: e.target.value || undefined });
+                            setErrors({ ...errors, horaDestino: '' });
+                          }}
+                          className="w-full sm:w-48 h-10 px-3 rounded-lg border border-[#CBD5E1] text-sm tabular-nums focus:outline-none focus:border-[#0F291E]"
+                        />
+                        {errors.horaDestino && (
+                          <p className="mt-1 text-xs text-[#DC2626]">{errors.horaDestino}</p>
+                        )}
+                      </div>
+                    )}
                   </>
                 )}
               </section>
 
-              {/* Horarios del recorrido */}
-              {!curatedItinerary && (
-              <section className="bg-white rounded-2xl border border-[#E5E3DC] p-5 space-y-4">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div>
-                    <Question
-                      htmlFor="exp-hora-destino"
-                      hint={
-                        form.incluyeTransporte
-                          ? 'Así se arma el itinerario que ve el cliente.'
-                          : 'Hora de encuentro en el lugar.'
-                      }
-                    >
-                      {form.incluyeTransporte
-                        ? '¿A qué hora llegan al destino?'
-                        : '¿A qué hora empieza?'}
-                    </Question>
-                    <input
-                      id="exp-hora-destino"
-                      type="time"
-                      value={form.horaDestino || ''}
-                      onChange={(e) => {
-                        setForm({ ...form, horaDestino: e.target.value || undefined });
-                        setErrors({ ...errors, horaDestino: '' });
-                      }}
-                      className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1] text-sm tabular-nums focus:outline-none focus:border-[#0F291E]"
-                    />
-                    {errors.horaDestino && (
-                      <p className="mt-1 text-xs text-[#DC2626]">{errors.horaDestino}</p>
-                    )}
-                  </div>
-                  <div>
-                    <Question htmlFor="exp-hora-fin" hint="Opcional.">
-                      ¿A qué hora termina?
-                    </Question>
-                    <input
-                      id="exp-hora-fin"
-                      type="time"
-                      value={form.horaFin || ''}
-                      onChange={(e) => setForm({ ...form, horaFin: e.target.value || undefined })}
-                      className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1] text-sm tabular-nums focus:outline-none focus:border-[#0F291E]"
-                    />
-                  </div>
-                </div>
-              </section>
-              )}
-
-              {/* Precio, fecha y cupos */}
+              {/* Precio, cupos y edades */}
               <section className="bg-white rounded-2xl border border-[#E5E3DC] p-5 space-y-4">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
@@ -765,26 +847,7 @@ export const ExperienceFormModal: React.FC<ExperienceFormModalProps> = ({
                   </div>
 
                   <div>
-                    <Question htmlFor="exp-fecha" hint="La primera fecha de salida.">
-                      ¿Cuándo sale?
-                    </Question>
-                    <input
-                      id="exp-fecha"
-                      type="date"
-                      value={form.fechaSalida}
-                      onChange={(e) => {
-                        setForm({ ...form, fechaSalida: e.target.value });
-                        setErrors({ ...errors, fechaSalida: '' });
-                      }}
-                      className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1] text-sm tabular-nums focus:outline-none focus:border-[#0F291E]"
-                    />
-                    {errors.fechaSalida && (
-                      <p className="mt-1 text-xs text-[#DC2626]">{errors.fechaSalida}</p>
-                    )}
-                  </div>
-
-                  <div>
-                    <Question htmlFor="exp-cupos-totales">¿Cuántas personas pueden ir?</Question>
+                    <Question htmlFor="exp-cupos-totales">¿Cuántas personas pueden participar?</Question>
                     <SmartNumberInput
                       id="exp-cupos-totales"
                       value={form.cuposTotales}
@@ -854,104 +917,6 @@ export const ExperienceFormModal: React.FC<ExperienceFormModalProps> = ({
                   {errors.edad && <p className="mt-1 text-xs text-[#DC2626]">{errors.edad}</p>}
                 </div>
 
-                <div
-                  id="exp-duracion-box"
-                  className="space-y-3 rounded-xl border border-[#E5E3DC] bg-[#FAF9F6] p-3.5"
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-2 text-xs font-bold text-[#0F291E]">
-                      <Clock className="w-4 h-4 text-[#EA580C]" aria-hidden="true" />
-                      ¿Dura menos de un día?
-                    </span>
-                    <YesNo
-                      label="¿Dura menos de un día?"
-                      value={lessThanDay}
-                      onChange={(next) => {
-                        setForm({ ...form, esMenorAUnDia: next });
-                        setErrors({ ...errors, horariosDisponibles: '', duracion: '' });
-                      }}
-                    />
-                  </div>
-                  {lessThanDay ? (
-                    <>
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <label htmlFor="exp-horas" className="text-xs font-semibold text-[#475569]">
-                          ¿Cuántas horas dura?
-                        </label>
-                        <Stepper
-                          id="exp-horas"
-                          value={form.duracionHoras || 1}
-                          min={1}
-                          max={23}
-                          onChange={(n) => setForm({ ...form, duracionHoras: n })}
-                          unit={(n) => (n === 1 ? 'hora' : 'horas')}
-                        />
-                      </div>
-                      <TimeSlotPickerMenu
-                        selectedSlots={form.horariosDisponibles || []}
-                        onChange={(nextSlots) => {
-                          setForm({ ...form, horariosDisponibles: nextSlots });
-                          setErrors({ ...errors, horariosDisponibles: '' });
-                        }}
-                        error={errors.horariosDisponibles}
-                      />
-                    </>
-                  ) : (
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <label htmlFor="exp-dias" className="text-xs font-semibold text-[#475569]">
-                        ¿Cuántos días dura?
-                      </label>
-                      <Stepper
-                        id="exp-dias"
-                        value={form.duracionDias || 1}
-                        min={1}
-                        max={60}
-                        onChange={(n) => setForm({ ...form, duracionDias: n })}
-                        unit={(n) => (n === 1 ? 'día' : `días / ${n - 1} ${n - 1 === 1 ? 'noche' : 'noches'}`)}
-                      />
-                    </div>
-                  )}
-                </div>
-
-                <div
-                  id="exp-repite-box"
-                  className="space-y-3 rounded-xl border border-[#E5E3DC] bg-[#FAF9F6] p-3.5"
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-2 text-xs font-bold text-[#0F291E]">
-                      <CalendarDays className="w-4 h-4 text-[#0F291E]" aria-hidden="true" />
-                      ¿Se repite esta experiencia?
-                    </span>
-                    <YesNo
-                      label="¿Se repite esta experiencia?"
-                      value={Boolean(form.seRepite)}
-                      onChange={(next) => {
-                        if (!next) {
-                          setForm({ ...form, seRepite: false });
-                        } else {
-                          const existingDates = form.fechasRepeticion || [];
-                          const seededDates =
-                            existingDates.length === 0 && form.fechaSalida
-                              ? [form.fechaSalida]
-                              : existingDates;
-                          setForm({ ...form, seRepite: true, fechasRepeticion: seededDates });
-                        }
-                        setErrors({ ...errors, fechasRepeticion: '' });
-                      }}
-                    />
-                  </div>
-                  {form.seRepite && (
-                    <RepeatCalendarPicker
-                      anchorDate={form.fechaSalida}
-                      selectedDates={form.fechasRepeticion || []}
-                      onChange={(nextDates) => {
-                        setForm({ ...form, fechasRepeticion: nextDates });
-                        setErrors({ ...errors, fechasRepeticion: '' });
-                      }}
-                      error={errors.fechasRepeticion}
-                    />
-                  )}
-                </div>
               </section>
 
               {/* Fotos */}
@@ -996,7 +961,7 @@ export const ExperienceFormModal: React.FC<ExperienceFormModalProps> = ({
                       setForm({ ...form, descripcion: e.target.value });
                       setErrors({ ...errors, descripcion: '' });
                     }}
-                    placeholder="Contale a la mara qué incluye el recorrido, vistas y puntos clave..."
+                    placeholder="Contá qué van a vivir, qué lo hace especial y qué se van a llevar de recuerdo..."
                     className="w-full p-3 rounded-lg border border-[#CBD5E1] text-sm focus:outline-none focus:border-[#0F291E]"
                   />
                   {errors.descripcion && (

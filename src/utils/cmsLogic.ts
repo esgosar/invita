@@ -582,15 +582,15 @@ export function validateExperienceInput(
   }
   if (!input.horaDestino) {
     errors.horaDestino = input.incluyeTransporte
-      ? 'Indicá a qué hora llegan al destino.'
-      : 'Indicá a qué hora empieza en el destino.';
+      ? 'Indicá a qué hora llegan al lugar.'
+      : 'Elegí a qué hora empieza.';
   }
   const precio = Number(input.precioGTQ);
   if (Number.isNaN(precio) || precio <= 0) {
     errors.precioGTQ = 'Indicá cuánto cobrarás (mayor a Q 0).';
   }
   if (!input.fechaSalida || !input.fechaSalida.trim()) {
-    errors.fechaSalida = 'Elegí cuándo sale.';
+    errors.fechaSalida = 'Marcá en el calendario qué días se vive.';
   }
   const totales = Number(input.cuposTotales);
   const disponibles = Number(input.cuposDisponibles);
@@ -622,7 +622,7 @@ export function validateExperienceInput(
     input.esMenorAUnDia &&
     (!Array.isArray(input.horariosDisponibles) || input.horariosDisponibles.length === 0)
   ) {
-    errors.horariosDisponibles = 'Elegí al menos un horario disponible.';
+    errors.horariosDisponibles = 'Elegí a qué hora empieza.';
   }
   if (
     input.seRepite &&
@@ -649,7 +649,7 @@ export function buildDuplicateExperience(
   return {
     ...source,
     id: newId,
-    titulo: `${source.titulo} (Nueva salida)`,
+    titulo: `${source.titulo} (copia)`,
     cuposDisponibles: source.cuposTotales,
     galeriaImagenes: source.galeriaImagenes ? [...source.galeriaImagenes] : undefined,
     fechasRepeticion: source.fechasRepeticion ? [...source.fechasRepeticion] : undefined,

@@ -703,7 +703,7 @@ export const dataService = {
     const { id: _omit, ...rest } = clone(source);
     return {
       ...rest,
-      titulo: `${source.titulo} (Nueva salida)`,
+      titulo: `${source.titulo} (copia)`,
       cuposDisponibles: source.cuposTotales,
       imagenPrincipal: '',
       galeriaImagenes: [],

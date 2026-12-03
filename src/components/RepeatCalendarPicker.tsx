@@ -162,7 +162,7 @@ export const RepeatCalendarPicker: React.FC<RepeatCalendarPickerProps> = ({
               <span>{cell.day}</span>
               {isAnchor && (
                 <span
-                  title="Fecha principal de salida"
+                  title="Primera fecha"
                   className={`absolute bottom-0.5 w-1 h-1 rounded-full ${
                     isSelected ? 'bg-white' : 'bg-[#EA580C]'
                   }`}
@@ -175,7 +175,7 @@ export const RepeatCalendarPicker: React.FC<RepeatCalendarPickerProps> = ({
 
       <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-[#E5E3DC]">
         <span className="text-[11px] text-[#64748B]">
-          Tocá los días en el calendario en los que se repite esta salida.
+          Días marcados:
         </span>
         {selectedDates.length > 0 && (
           <button
