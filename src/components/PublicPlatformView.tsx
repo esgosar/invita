@@ -4,6 +4,7 @@ import {
   experienceHasElement,
   formatGTQ,
   getExperienceElements,
+  getSiguienteFecha,
   resolveExperienceHosts,
 } from '../utils/cmsLogic';
 import { HostNameLinks } from './HostNameLinks';
@@ -253,9 +254,13 @@ export const PublicPlatformView: React.FC<PublicPlatformViewProps> = ({
 
   const porLlenarse = useMemo(
     () =>
-      [...experiences].sort(
-        (a, b) => a.cuposDisponibles - b.cuposDisponibles,
-      ),
+      // Primero las que tienen fecha y menos lugares; al final las que no tienen fecha
+      [...experiences].sort((a, b) => {
+        const na = getSiguienteFecha(a);
+        const nb = getSiguienteFecha(b);
+        if (!na || !nb) return (na ? 0 : 1) - (nb ? 0 : 1);
+        return na.libres - nb.libres || na.fecha.localeCompare(nb.fecha);
+      }),
     [experiences],
   );
 
@@ -319,7 +324,8 @@ export const PublicPlatformView: React.FC<PublicPlatformViewProps> = ({
     const assigned = resolveExperienceHosts(exp, hosts);
     const elInfo = ELEMENT_BY_CMS[exp.elemento] || ELEMENT_BY_CMS.Fuego;
     const hasPioneer = assigned.some((h) => h.insignia === 'Pionero');
-    const libres = exp.cuposDisponibles;
+    const siguiente = getSiguienteFecha(exp);
+    const libres = siguiente ? siguiente.libres : -1;
     const ratingVal = exp.rating ?? assigned[0]?.rating ?? 4.9;
     const resenasVal = exp.resenas ?? 124;
     const isFav = favs.includes(exp.id);
@@ -334,8 +340,10 @@ export const PublicPlatformView: React.FC<PublicPlatformViewProps> = ({
         />
         <figure>
           <ResilientImage src={exp.imagenPrincipal} alt="" />
-          {libres > 0 && libres <= 3 ? (
-            <span className="prod-badge">Quedan {libres} cupos</span>
+          {!siguiente ? (
+            <span className="prod-badge prod-badge-gris">Sin fecha aún · Me interesa</span>
+          ) : libres > 0 && libres <= 3 ? (
+            <span className="prod-badge">Quedan {libres} {libres === 1 ? 'lugar' : 'lugares'}</span>
           ) : libres === 0 ? (
             <span className="prod-badge">Cupo lleno</span>
           ) : hasPioneer ? (

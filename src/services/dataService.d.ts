@@ -2,7 +2,9 @@ import type {
   CmsBackupPayload,
   Experience,
   Host,
+  Interes,
   NuevaReserva,
+  NuevoInteres,
   Reserva,
   ReservaEstado,
   ReservaPublica,
@@ -49,9 +51,10 @@ export declare const dataService: {
   setAuthToken(token: string | null): void;
   publishLocalData(): Promise<{ hosts: Host[]; experiences: Experience[] }>;
 
-  createReservation(
-    nueva: NuevaReserva,
-  ): Promise<{ reserva: ReservaPublica; cuposDisponibles: number }>;
+  createReservation(nueva: NuevaReserva): Promise<{ reserva: ReservaPublica; libres: number }>;
+  createInterest(nuevo: NuevoInteres): Promise<void>;
+  listInterests(): Promise<Interes[]>;
+  deleteInterest(id: string): Promise<void>;
   getReservation(code: string): Promise<ReservaPublica>;
   getMyReservationCodes(): string[];
   listReservations(): Promise<Reserva[]>;

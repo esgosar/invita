@@ -5,6 +5,7 @@ import {
   formatExplorers,
   formatGTQ,
   getExperienceElements,
+  getSiguienteFecha,
   resolveExperienceHosts,
 } from '../utils/cmsLogic';
 import { HostSellos } from './HostSellos';
@@ -187,7 +188,8 @@ export const HostPublicPage: React.FC<HostPublicPageProps> = ({
                 const others = assigned.filter((h) => h.id !== host.id);
                 const elements = getExperienceElements(exp);
                 const ratingVal = exp.rating ?? host.rating ?? 4.9;
-                const libres = exp.cuposDisponibles;
+                const siguiente = getSiguienteFecha(exp);
+                const libres = siguiente ? siguiente.libres : -1;
                 return (
                   <article key={exp.id} className="prod">
                     <button
@@ -198,7 +200,9 @@ export const HostPublicPage: React.FC<HostPublicPageProps> = ({
                     />
                     <figure>
                       <ResilientImage src={exp.imagenPrincipal} alt="" />
-                      {libres > 0 && libres <= 3 ? (
+                      {!siguiente ? (
+                        <span className="prod-badge prod-badge-gris">Sin fecha aún · Me interesa</span>
+                      ) : libres > 0 && libres <= 3 ? (
                         <span className="prod-badge">Quedan {libres} cupos</span>
                       ) : libres === 0 ? (
                         <span className="prod-badge">Cupo lleno</span>

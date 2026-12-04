@@ -32,7 +32,7 @@ const devStore = createMemoryStore({
   },
 });
 
-app.use(['/api/data', '/api/img', '/api/reservas'], async (req, res, next) => {
+app.use(['/api/data', '/api/img', '/api/reservas', '/api/cuentas', '/api/intereses'], async (req, res, next) => {
   try {
     const chunks: Buffer[] = [];
     let size = 0;

@@ -6,23 +6,29 @@ import type {
   Experience,
   Host,
   NuevaReserva,
+  NuevoInteres,
   ReservaPublica,
+  TipoReserva,
 } from '../types/cms';
 import {
   experienceHasElement,
   formatExplorers,
   formatGTQ,
+  getTiposOfrecidos,
   resolveExperienceHosts,
+  TIPOS_RESERVA,
 } from '../utils/cmsLogic';
 import {
   buildExperienceDetailViewModel,
   buildRecorrido,
+  precioReserva,
   ELEMENT_PROTOCOLS,
   generateUpcomingDates,
   PICKUP_POINTS,
   SAMPLE_REVIEWS,
 } from '../utils/experienceDetails';
 import { HostSellos } from './HostSellos';
+import { InterestModal } from './InterestModal';
 import { HostNameLinks } from './HostNameLinks';
 import { NavActions } from './NavActions';
 import { ResilientImage } from './ResilientImage';
@@ -41,6 +47,7 @@ interface ExperienceDetailPageProps {
   onFindBooking?: (codigo?: string) => void;
   onRequestAdminAccess: () => void;
   onReservationConfirmed: (nueva: NuevaReserva) => Promise<ReservaPublica>;
+  onInterest?: (nuevo: NuevoInteres) => Promise<void>;
 }
 
 const DIAS_CORTOS = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
@@ -95,6 +102,7 @@ export const ExperienceDetailPage: React.FC<ExperienceDetailPageProps> = ({
   onFindBooking,
   onRequestAdminAccess,
   onReservationConfirmed,
+  onInterest,
 }) => {
   const [navSearch, setNavSearch] = useState('');
   const [toastMsg, setToastMsg] = useState('');
@@ -143,6 +151,8 @@ export const ExperienceDetailPage: React.FC<ExperienceDetailPageProps> = ({
   const [selectedDateIdx, setSelectedDateIdx] = useState(0);
   const [selectedTimeSlot, setSelectedTimeSlot] = useState('');
   const [personas, setPersonas] = useState(2);
+  const [selectedTipo, setSelectedTipo] = useState<TipoReserva | ''>('');
+  const [interestOpen, setInterestOpen] = useState(false);
 
   // Sync defaults when experience changes
   useEffect(() => {
@@ -152,6 +162,8 @@ export const ExperienceDetailPage: React.FC<ExperienceDetailPageProps> = ({
     const firstPointKey = firstMode ? Object.keys(firstMode.precios)[0] : '';
     setSelectedPickupId(firstPointKey || detailModel.puntos[0]?.id || '');
     setSelectedDateIdx(0);
+    setSelectedTipo('');
+    setInterestOpen(false);
     setSelectedTimeSlot(availableTimeSlots[0] || '');
     const initialSpots = upcomingDates[0]?.libres ?? 2;
     setPersonas(Math.min(2, Math.max(1, initialSpots || 1)));
@@ -216,7 +228,20 @@ export const ExperienceDetailPage: React.FC<ExperienceDetailPageProps> = ({
   }, [activePickup, selectedPickupId]);
 
   const selectedDate = upcomingDates[selectedDateIdx] || upcomingDates[0];
-  const availableSpots = selectedDate ? selectedDate.libres : 0;
+  const tiposOfrecidos = activeExperience ? getTiposOfrecidos(activeExperience) : [];
+  const activeTipo: TipoReserva =
+    (tiposOfrecidos.find((t) => t.tipo === selectedTipo) || tiposOfrecidos[0])?.tipo || 'publico';
+  const cuposTotalesExp = Math.max(1, Number(activeExperience?.cuposTotales) || 1);
+  // Grupo privado / individual: la fecha tiene que estar completamente libre
+  const availableSpots = !selectedDate
+    ? 0
+    : activeTipo === 'publico'
+      ? selectedDate.libres
+      : selectedDate.libres >= cuposTotalesExp
+        ? activeTipo === 'individual'
+          ? 1
+          : cuposTotalesExp
+        : 0;
 
   useEffect(() => {
     if (checkoutOpen) return;
@@ -365,12 +390,16 @@ export const ExperienceDetailPage: React.FC<ExperienceDetailPageProps> = ({
   const isFav = favs.includes(activeExperience.id);
 
   const minExperiencePrice = Math.min(
-    ...detailModel.modalidades.flatMap((m) => Object.values(m.precios)),
+    ...tiposOfrecidos.flatMap((t) =>
+      detailModel.modalidades.flatMap((m) =>
+        Object.keys(m.precios).map((pid) => precioReserva(activeExperience, m, pid, t.tipo)),
+      ),
+    ),
   );
-  const currentUnitPrice =
-    activeModality.precios[activePickup.id] ??
-    Object.values(activeModality.precios)[0] ??
-    activeExperience.precioGTQ;
+  const currentUnitPrice = precioReserva(activeExperience, activeModality, activePickup.id, activeTipo);
+  const hasDates = upcomingDates.length > 0;
+  const totalPersonas = activeTipo === 'individual' ? 1 : personas;
+  const totalPrice = currentUnitPrice * totalPersonas;
 
 
   const relatedExperiences = allExperiences
@@ -998,6 +1027,38 @@ export const ExperienceDetailPage: React.FC<ExperienceDetailPageProps> = ({
               </button>
             </div>
 
+            {tiposOfrecidos.length > 1 && (
+              <div className="cr-campo">
+                <span>¿Cómo querés ir?</span>
+                <div className="cr-tipos" role="radiogroup" aria-label="Tipo de reserva">
+                  {tiposOfrecidos.map((t) => {
+                    const meta = TIPOS_RESERVA.find((x) => x.id === t.tipo);
+                    const on = t.tipo === activeTipo;
+                    return (
+                      <button
+                        key={t.tipo}
+                        type="button"
+                        role="radio"
+                        aria-checked={on}
+                        className={`cr-tipo${on ? ' on' : ''}`}
+                        onClick={() => {
+                          setSelectedTipo(t.tipo);
+                          if (t.tipo === 'individual') setPersonas(1);
+                        }}
+                      >
+                        <b>{meta?.label}</b>
+                        <small>{meta?.descripcion}</small>
+                        <em>
+                          {formatGTQ(precioReserva(activeExperience, activeModality, activePickup.id, t.tipo))}
+                          {t.tipo === 'individual' ? '' : ' por persona'}
+                        </em>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
             <label className="cr-campo">
               <span>Modalidad</span>
               <select
@@ -1023,102 +1084,138 @@ export const ExperienceDetailPage: React.FC<ExperienceDetailPageProps> = ({
               >
                 {activePickupPoints.map((p) => (
                   <option key={p.id} value={p.id}>
-                    {p.nombre} · {formatGTQ(activeModality.precios[p.id] ?? currentUnitPrice)}
+                    {p.nombre} · {formatGTQ(precioReserva(activeExperience, activeModality, p.id, activeTipo))}
                   </option>
                 ))}
               </select>
             </label>
 
-            <div className="cr-campo">
-              <span>Fecha</span>
-              <div className="cr-fechas">
-                {upcomingDates.map((d, idx) => (
-                  <button
-                    key={idx}
-                    type="button"
-                    className={`fecha${idx === selectedDateIdx ? ' on' : ''}`}
-                    onClick={() => setSelectedDateIdx(idx)}
-                  >
-                    <small>{DIAS_CORTOS[d.fecha.getDay()]}</small>
-                    <b>{d.fecha.getDate()}</b>
-                    <small>{MESES_CORTOS[d.fecha.getMonth()]}</small>
-                    <em className={d.libres <= 3 ? 'pocos' : ''}>
-                      {d.libres === 0
-                        ? 'lleno'
-                        : d.libres <= 3
-                          ? `quedan ${d.libres}`
-                          : 'disponible'}
-                    </em>
-                  </button>
-                ))}
+            {!hasDates ? (
+              <div className="cr-sin-fecha">
+                <b>Todavía no hay fechas</b>
+                <p>Dejá tus datos y el anfitrión te avisa en cuanto abra una fecha. No pagás nada ahora.</p>
+                <button
+                  type="button"
+                  className="btn btn-naranja cr-boton"
+                  onClick={() => {
+                    setMobileBoxOpen(false);
+                    setInterestOpen(true);
+                  }}
+                >
+                  Me interesa
+                </button>
               </div>
-            </div>
-
-            {availableTimeSlots.length > 0 && (
-              <div className="cr-campo" data-testid="booking-time-slots">
-                <span>Horario</span>
-                <div className="cr-horarios" role="group" aria-label="Horarios disponibles">
-                  {availableTimeSlots.map((slot) => {
-                    const isSelected = slot === activeTimeSlot;
-                    return (
-                      <button
-                        key={slot}
-                        type="button"
-                        aria-pressed={isSelected}
-                        className={`horario-chip${isSelected ? ' on' : ''}`}
-                        onClick={() => setSelectedTimeSlot(slot)}
-                      >
-                        {slot}
-                      </button>
-                    );
-                  })}
+            ) : (
+              <>
+                <div className="cr-campo">
+                  <span>Fecha</span>
+                  <div className="cr-fechas">
+                    {upcomingDates.map((d, idx) => {
+                      const libre =
+                        activeTipo === 'publico' ? d.libres : d.libres >= cuposTotalesExp ? cuposTotalesExp : 0;
+                      return (
+                        <button
+                          key={d.iso}
+                          type="button"
+                          className={`fecha${idx === selectedDateIdx ? ' on' : ''}`}
+                          onClick={() => setSelectedDateIdx(idx)}
+                        >
+                          <small>{DIAS_CORTOS[d.fecha.getDay()]}</small>
+                          <b>{d.fecha.getDate()}</b>
+                          <small>{MESES_CORTOS[d.fecha.getMonth()]}</small>
+                          <em className={activeTipo === 'publico' && libre > 0 && libre <= 3 ? 'pocos' : ''}>
+                            {libre === 0
+                              ? activeTipo === 'publico'
+                                ? 'lleno'
+                                : 'no disponible'
+                              : activeTipo === 'publico' && libre <= 3
+                                ? `quedan ${libre}`
+                                : 'disponible'}
+                          </em>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
-              </div>
+
+                {availableTimeSlots.length > 0 && (
+                  <div className="cr-campo" data-testid="booking-time-slots">
+                    <span>Horario</span>
+                    <div className="cr-horarios" role="group" aria-label="Horarios disponibles">
+                      {availableTimeSlots.map((slot) => {
+                        const isSelected = slot === activeTimeSlot;
+                        return (
+                          <button
+                            key={slot}
+                            type="button"
+                            aria-pressed={isSelected}
+                            className={`horario-chip${isSelected ? ' on' : ''}`}
+                            onClick={() => setSelectedTimeSlot(slot)}
+                          >
+                            {slot}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {activeTipo !== 'individual' && (
+                  <div className="cr-campo cr-fila">
+                    <span>{activeTipo === 'privado' ? 'Personas en tu grupo' : 'Personas'}</span>
+                    <div className="stepper">
+                      <button
+                        type="button"
+                        aria-label="Quitar uno"
+                        disabled={personas <= 1}
+                        onClick={() => setPersonas((p) => Math.max(1, p - 1))}
+                      >
+                        −
+                      </button>
+                      <output>{personas}</output>
+                      <button
+                        type="button"
+                        aria-label="Agregar uno"
+                        disabled={availableSpots <= 0 || personas >= availableSpots}
+                        onClick={() => setPersonas((p) => Math.min(Math.max(1, availableSpots), p + 1))}
+                      >
+                        +
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                <div className="cr-total">
+                  <span>
+                    {activeTipo === 'individual'
+                      ? 'Experiencia individual'
+                      : `${personas} × ${formatGTQ(currentUnitPrice)}`}
+                  </span>
+                  <b>{formatGTQ(totalPrice)}</b>
+                </div>
+                {activeTipo === 'privado' && (
+                  <p className="cr-nota-tipo">
+                    Grupo privado: tu reserva ocupa los {cuposTotalesExp} lugares de esa fecha.
+                  </p>
+                )}
+
+                <button
+                  type="button"
+                  className="btn btn-naranja cr-boton"
+                  disabled={availableSpots === 0}
+                  onClick={() => {
+                    setMobileBoxOpen(false);
+                    setCheckoutOpen(true);
+                  }}
+                >
+                  {availableSpots > 0
+                    ? 'Reservar'
+                    : activeTipo === 'publico'
+                      ? 'Cupo lleno para esta fecha'
+                      : 'Esta fecha ya tiene otras personas'}
+                </button>
+              </>
             )}
-
-            <div className="cr-campo cr-fila">
-              <span>Personas</span>
-              <div className="stepper">
-                <button
-                  type="button"
-                  aria-label="Quitar uno"
-                  disabled={personas <= 1}
-                  onClick={() => setPersonas((p) => Math.max(1, p - 1))}
-                >
-                  −
-                </button>
-                <output>{personas}</output>
-                <button
-                  type="button"
-                  aria-label="Agregar uno"
-                  disabled={availableSpots <= 0 || personas >= availableSpots}
-                  onClick={() =>
-                    setPersonas((p) => Math.min(Math.max(1, availableSpots), p + 1))
-                  }
-                >
-                  +
-                </button>
-              </div>
-            </div>
-
-            <div className="cr-total">
-              <span>
-                {personas} × {formatGTQ(currentUnitPrice)}
-              </span>
-              <b>{formatGTQ(currentUnitPrice * personas)}</b>
-            </div>
-
-            <button
-              type="button"
-              className="btn btn-naranja cr-boton"
-              disabled={availableSpots === 0}
-              onClick={() => {
-                setMobileBoxOpen(false);
-                setCheckoutOpen(true);
-              }}
-            >
-              {availableSpots === 0 ? 'Cupo lleno para esta fecha' : 'Reservar'}
-            </button>
 
             <ul className="cr-garantias">
               <li>
@@ -1193,9 +1290,9 @@ export const ExperienceDetailPage: React.FC<ExperienceDetailPageProps> = ({
         <button
           type="button"
           className="btn btn-naranja"
-          onClick={() => setMobileBoxOpen(true)}
+          onClick={() => (hasDates ? setMobileBoxOpen(true) : setInterestOpen(true))}
         >
-          Ver fechas y reservar
+          {hasDates ? 'Ver fechas y reservar' : 'Me interesa'}
         </button>
       </div>
       <div
@@ -1221,7 +1318,8 @@ export const ExperienceDetailPage: React.FC<ExperienceDetailPageProps> = ({
           pickupPoint={activePickup}
           departureDate={selectedDate.fecha}
           timeSlot={activeTimeSlot || undefined}
-          personas={personas}
+          personas={totalPersonas}
+          tipo={activeTipo}
           unitPrice={currentUnitPrice}
           cancellationPolicy={detailModel.datos.cancelacion}
           onClose={() => setCheckoutOpen(false)}
@@ -1229,6 +1327,15 @@ export const ExperienceDetailPage: React.FC<ExperienceDetailPageProps> = ({
           onViewBooking={(codigo) => onFindBooking?.(codigo)}
           puntoLabel={puntoLabel}
           onToast={showToast}
+        />
+      )}
+
+      {onInterest && (
+        <InterestModal
+          experience={activeExperience}
+          isOpen={interestOpen}
+          onClose={() => setInterestOpen(false)}
+          onSubmit={onInterest}
         />
       )}
 

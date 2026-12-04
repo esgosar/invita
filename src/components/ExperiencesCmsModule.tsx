@@ -2,6 +2,8 @@ import React, { useMemo, useState } from 'react';
 import {
   Check,
   FileUp,
+  Repeat,
+  Users,
   Clock,
   Copy,
   Eye,
@@ -12,7 +14,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import type { Experience, Host } from '../types/cms';
+import type { Experience, Host, Interes } from '../types/cms';
 import {
   ELEMENT_ORDER,
   ELEMENTS_META,
@@ -20,9 +22,12 @@ import {
   formatDateShort,
   formatGTQ,
   getExperienceElements,
+  getFechasProximas,
+  getSiguienteFecha,
   getUniqueDestinations,
   resolveExperienceHosts,
 } from '../utils/cmsLogic';
+import { InterestsModal } from './InterestsModal';
 import { ResilientImage } from './ResilientImage';
 import { StackedHostAvatars } from './StackedHostAvatars';
 
@@ -42,6 +47,11 @@ interface ExperiencesCmsModuleProps {
   topSlot?: React.ReactNode;
   /** Sólo admin: agregar experiencias desde un archivo. */
   onImportExperiences?: () => void;
+  /** Personas interesadas por experiencia (id → lista). */
+  interesados?: Record<string, Interes[]>;
+  /** Abre el editor para poner nuevas fechas. */
+  onRepeatExperience?: (exp: Experience) => void;
+  onDeleteInterest?: (id: string) => Promise<void>;
 }
 
 export const ExperiencesCmsModule: React.FC<ExperiencesCmsModuleProps> = ({
@@ -58,7 +68,11 @@ export const ExperiencesCmsModule: React.FC<ExperiencesCmsModuleProps> = ({
   onDeclineInvitation,
   topSlot,
   onImportExperiences,
+  interesados = {},
+  onRepeatExperience,
+  onDeleteInterest,
 }) => {
+  const [interestsFor, setInterestsFor] = useState<Experience | null>(null);
   const [query, setQuery] = useState('');
   const [elementFilter, setElementFilter] = useState('Todos');
   const [destFilter, setDestFilter] = useState('Todos');
@@ -85,9 +99,13 @@ export const ExperiencesCmsModule: React.FC<ExperiencesCmsModuleProps> = ({
     [experiences, query, elementFilter, destFilter, hostFilter],
   );
 
-  const totalOpenSpots = useMemo(
-    () => experiences.reduce((acc, e) => acc + (e.cuposDisponibles || 0), 0),
-    [experiences],
+  const totalInteresados = useMemo(
+    () =>
+      experiences.reduce(
+        (acc, e) => acc + (interesados[e.id] || []).reduce((a, i) => a + (i.personas || 1), 0),
+        0,
+      ),
+    [experiences, interesados],
   );
 
   const avgPrice = useMemo(() => {
@@ -261,9 +279,9 @@ export const ExperiencesCmsModule: React.FC<ExperiencesCmsModuleProps> = ({
           </p>
         </div>
         <div className="bg-white rounded-xl border border-[#E5E3DC] p-4">
-          <span className="text-xs font-medium text-[#64748B]">Cupos libres</span>
+          <span className="text-xs font-medium text-[#64748B]">Personas interesadas</span>
           <p className="text-2xl font-extrabold text-[#0F291E] mt-1 tabular-nums">
-            {totalOpenSpots}
+            {totalInteresados}
           </p>
         </div>
         <div className="bg-white rounded-xl border border-[#E5E3DC] p-4">
@@ -381,6 +399,11 @@ export const ExperiencesCmsModule: React.FC<ExperiencesCmsModuleProps> = ({
                             </p>
                             <p className="text-xs text-[#64748B]">
                               {exp.duracion} · {exp.dificultad}
+                              {exp.oculta && (
+                                <span className="ml-1.5 inline-flex items-center px-1.5 py-0.5 rounded bg-[#F1F5F9] text-[10px] font-bold text-[#475569] align-middle">
+                                  OCULTA
+                                </span>
+                              )}
                             </p>
                           </div>
                         </div>
@@ -419,12 +442,53 @@ export const ExperiencesCmsModule: React.FC<ExperiencesCmsModuleProps> = ({
                       </td>
 
                       <td className="py-3.5 px-4 whitespace-nowrap tabular-nums">
-                        <p className="font-medium text-[#111815]">
-                          {formatDateShort(exp.fechaSalida)}
-                        </p>
-                        <p className="text-xs text-[#64748B]">
-                          {exp.cuposDisponibles} / {exp.cuposTotales} disponibles
-                        </p>
+                        {(() => {
+                          const sig = getSiguienteFecha(exp);
+                          const lista = interesados[exp.id] || [];
+                          const personasInt = lista.reduce((a, i) => a + (i.personas || 1), 0);
+                          if (sig) {
+                            return (
+                              <>
+                                <p className="font-medium text-[#111815]">{formatDateShort(sig.fecha)}</p>
+                                <p className="text-xs text-[#64748B]">
+                                  {sig.libres} de {exp.cuposTotales} libres
+                                  {getFechasProximas(exp).length > 1
+                                    ? ` · +${getFechasProximas(exp).length - 1} fechas`
+                                    : ''}
+                                </p>
+                              </>
+                            );
+                          }
+                          return (
+                            <div className="space-y-1">
+                              <p className="text-xs font-semibold text-[#B45309]">Sin fechas próximas</p>
+                              <div className="flex flex-wrap gap-1">
+                                {onRepeatExperience && (
+                                  <button
+                                    type="button"
+                                    onClick={() => onRepeatExperience(exp)}
+                                    className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-[#EA580C] hover:bg-[#C2410C] text-white text-[11px] font-bold"
+                                  >
+                                    <Repeat className="w-3 h-3" aria-hidden="true" />
+                                    Repetir experiencia
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() => setInterestsFor(exp)}
+                                  className={`inline-flex items-center gap-1 px-2 py-1 rounded-md border text-[11px] font-bold ${
+                                    personasInt > 0
+                                      ? 'border-[#FDBA74] bg-[#FFF7ED] text-[#C2410C]'
+                                      : 'border-[#E5E3DC] text-[#64748B]'
+                                  }`}
+                                >
+                                  <Users className="w-3 h-3" aria-hidden="true" />
+                                  {personasInt} interesad{personasInt === 1 ? 'a' : 'as'}
+                                </button>
+                              </div>
+                            </div>
+                          );
+                        })()}
                       </td>
 
                       <td className="py-3.5 px-4 text-right whitespace-nowrap font-extrabold text-[#0F291E] tabular-nums">
@@ -540,6 +604,21 @@ export const ExperiencesCmsModule: React.FC<ExperiencesCmsModuleProps> = ({
             </div>
           </div>
         </div>
+      )}
+      {interestsFor && (
+        <InterestsModal
+          experience={interestsFor}
+          intereses={interesados[interestsFor.id] || []}
+          onRepeat={() => {
+            const exp = interestsFor;
+            setInterestsFor(null);
+            onRepeatExperience?.(exp);
+          }}
+          onDelete={async (id) => {
+            await onDeleteInterest?.(id);
+          }}
+          onClose={() => setInterestsFor(null)}
+        />
       )}
     </div>
   );

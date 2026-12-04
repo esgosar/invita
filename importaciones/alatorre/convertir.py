@@ -147,6 +147,19 @@ def pick_tier(precios):
     return None, {}
 
 
+TIER_TO_TIPO = {'individual': 'individual', 'grupo': 'privado', 'grupal': 'publico'}
+
+
+def precios_por_tipo(precios):
+    """{individual|privado|publico: {punto_id: precio}} desde las tablas del sitio."""
+    out = {}
+    for tier, tipo in TIER_TO_TIPO.items():
+        t = (precios or {}).get(tier)
+        if isinstance(t, dict) and t:
+            out[tipo] = {slug(k): int(v) for k, v in t.items() if isinstance(v, (int, float))}
+    return out
+
+
 def bloque(d, titulo):
     for b in d.get('infoBloques') or []:
         if norm(b.get('titulo', '')).startswith(norm(titulo)):
@@ -205,6 +218,7 @@ def convert(d):
             'desc': extra,
             'duracion': m.get('duracionTexto') or (f"{m.get('duracionDias')} días" if m.get('duracionDias') else ''),
             'precios': {slug(k): int(v) for k, v in t.items() if isinstance(v, (int, float))},
+            'preciosTipo': precios_por_tipo(m.get('precios')),
             'itinerario': [
                 {
                     'dia': int(dia.get('dia') or i + 1),
@@ -227,9 +241,7 @@ def convert(d):
             if f.get('fecha') and f['fecha'] >= TODAY.isoformat():
                 fechas.append(f['fecha'])
                 cupos = int(f.get('cupos') or cupos)
-    fechas_reales = bool(fechas)
-    if not fechas:
-        fechas = proximos_sabados()
+    # Sin fechas inventadas: si no hay salidas próximas, queda sin fecha (botón "Me interesa")
     fechas = sorted(set(fechas))
 
     dias = int((dm or {}).get('duracionDias') or 0)
@@ -253,16 +265,27 @@ def convert(d):
     nombre = d.get('nombre') or did
     lugar = nombre.split(':')[0].strip()
 
+    tipos = {}
+    for m in mods_src.values():
+        for tipo, tabla in precios_por_tipo(m.get('precios')).items():
+            vals = [v for v in tabla.values() if v > 0]
+            if vals:
+                tipos[tipo] = min(vals + ([tipos[tipo]] if tipo in tipos else []))
+    if not tipos and d.get('precioDesde'):
+        tipos = {'publico': int(d['precioDesde'])}
+
     exp = {
         'id': f'alatorre-{did}',
+        'oculta': True,
+        'tiposReserva': tipos,
         'titulo': nombre,
         'destino': d.get('region') or lugar,
         'lugar': lugar,
         'destinoCoord': {'lat': dlat, 'lng': dlng},
         'elemento': (ELEMENTOS.get(did) or ['Fuego'])[0],
         'elementos': ELEMENTOS.get(did) or (['Fuego', 'Tierra'] if d.get('categoria') == 'volcanes' else ['Tierra']),
-        'precioGTQ': int(precio) or 100,
-        'fechaSalida': fechas[0],
+        'precioGTQ': min(tipos.values()) if tipos else (int(precio) or 100),
+        'fechaSalida': fechas[0] if fechas else '',
         'seRepite': len(fechas) > 1,
         'fechasRepeticion': fechas if len(fechas) > 1 else [],
         'esMenorAUnDia': False,
@@ -292,8 +315,6 @@ def convert(d):
         'rating': d.get('calificacion'),
         'resenas': d.get('numeroResenas') or 0,
     }
-    if not fechas_reales:
-        exp['_fechasSugeridas'] = True
     return {k: v for k, v in exp.items() if v is not None}
 
 
@@ -308,6 +329,7 @@ json.dump({
 }, open(OUT, 'w'), ensure_ascii=False)
 for e in out:
     print(f"{e['id']:<28} Q{e['precioGTQ']:<5} fotos {1 + len(e['galeriaImagenes']) if e['imagenPrincipal'] else 0:<3} "
-          f"mods {len(e['modalidadesDetalle'])} puntos {len(e['puntosSalida'])} fechas {len(e['fechasRepeticion']) or 1}"
-          f"{' (sugeridas)' if e.get('_fechasSugeridas') else ''}")
+          f"mods {len(e['modalidadesDetalle'])} puntos {len(e['puntosSalida'])} "
+          f"fechas {e['fechasRepeticion'] or ([e['fechaSalida']] if e['fechaSalida'] else 'ninguna')} "
+          f"tipos {e['tiposReserva']}")
 print('\n'.join(warnings) or 'sin avisos')

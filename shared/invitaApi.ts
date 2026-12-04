@@ -20,12 +20,16 @@
 import type {
   AuthSession,
   Experience,
+  Interes,
+  NuevoInteres,
+  TipoReserva,
   Host,
   NuevaReserva,
   Reserva,
   ReservaEstado,
   ReservaPublica,
 } from '../src/types/cms';
+import { cuposQueOcupa, getFechasProximas, getTiposOfrecidos } from '../src/utils/cmsLogic';
 import {
   type AccountStore,
   type EnvHostAccount,
@@ -51,10 +55,16 @@ export interface InvitaStore extends AccountStore {
   putExperience(exp: Experience): Promise<void>;
   deleteExperience(id: string): Promise<void>;
   /**
-   * Suma `delta` a los cupos disponibles de forma atómica, sin bajar de 0 ni
-   * pasar del total. Devuelve los cupos resultantes, o null si no alcanzan.
+   * Guarda la reserva sólo si en esa fecha quedan lugares (de forma atómica:
+   * dos reservas simultáneas no pueden quedarse con el mismo cupo).
+   * Devuelve los cupos ocupados después de guardar, o null si no alcanzan.
    */
-  adjustCupos(id: string, delta: number): Promise<number | null>;
+  insertReservaSiHayLugar(reserva: Reserva, cuposTotales: number): Promise<number | null>;
+  /** Cupos ocupados (reservas no canceladas) por experiencia y fecha, desde `desde`. */
+  ocupacion(desde: string): Promise<Record<string, Record<string, number>>>;
+  insertInteres(interes: Interes): Promise<void>;
+  listIntereses(): Promise<Interes[]>;
+  deleteInteres(id: string): Promise<void>;
   replaceAll(hosts: Host[], experiences: Experience[]): Promise<void>;
   putImage(id: string, image: StoredImage): Promise<void>;
   getImage(id: string): Promise<StoredImage | null>;
@@ -101,6 +111,12 @@ async function readJson<T>(request: Request): Promise<T> {
   } catch {
     throw new HttpError(400, 'Solicitud inválida.');
   }
+}
+
+function todayIso(): string {
+  // Fecha de Guatemala (UTC-6), para que "hoy" no cambie a las 6 pm
+  const d = new Date(Date.now() - 6 * 3600 * 1000);
+  return d.toISOString().slice(0, 10);
 }
 
 function nowIso(): string {
@@ -178,19 +194,27 @@ async function prepareExperience(
     if (url && url !== imagenPrincipal && !galeria.includes(url)) galeria.push(url);
   }
 
+  void _cuposBase;
+  void previous;
   const totales = Math.max(1, Math.round(Number(rest.cuposTotales) || 1));
-  let cupos = Math.max(0, Math.round(Number(rest.cuposDisponibles) || 0));
-  // Si hubo reservas mientras el anfitrión editaba, se respeta lo vendido:
-  // sólo se aplica el cambio que hizo el anfitrión sobre el valor que vio.
-  if (previous && typeof _cuposBase === 'number' && Number.isFinite(_cuposBase)) {
-    cupos = Number(previous.cuposDisponibles) + (cupos - _cuposBase);
+  // Los lugares libres se calculan por fecha a partir de las reservas
+  const cupos = totales;
+  const tiposReserva: Partial<Record<TipoReserva, number>> = {};
+  for (const k of ['individual', 'privado', 'publico'] as TipoReserva[]) {
+    const v = Math.round(Number(rest.tiposReserva?.[k]));
+    if (v > 0 && (totales > 1 || k === 'individual')) tiposReserva[k] = v;
   }
-  cupos = Math.min(totales, Math.max(0, cupos));
+  const { ocupacion: _ocupacion, ...sinOcupacion } = rest;
+  void _ocupacion;
 
+  const ofrecidos = getTiposOfrecidos({ tiposReserva, cuposTotales: totales, precioGTQ: rest.precioGTQ });
   return {
-    ...rest,
+    ...sinOcupacion,
     id,
     titulo,
+    tiposReserva: Object.keys(tiposReserva).length > 0 ? tiposReserva : undefined,
+    precioGTQ: Math.min(...ofrecidos.map((o) => o.precio).filter((p) => p > 0), Number(rest.precioGTQ) || Infinity),
+    oculta: Boolean(rest.oculta),
     imagenPrincipal,
     galeriaImagenes: galeria,
     cuposTotales: totales,
@@ -266,6 +290,9 @@ function validateNuevaReserva(body: NuevaReserva): NuevaReserva {
   const money = (n: unknown) => Math.max(0, Math.round(Number(n) || 0));
   return {
     experienciaId: String(body.experienciaId).trim(),
+    tipo: ['individual', 'privado', 'publico'].includes(String(body.tipo))
+      ? (body.tipo as TipoReserva)
+      : undefined,
     fecha: body.fecha,
     horario: body.horario ? String(body.horario).slice(0, 20) : undefined,
     modalidad: String(body.modalidad || '').slice(0, 80),
@@ -299,7 +326,9 @@ async function requireSession(ctx: ApiContext, request: Request, role?: 'admin')
 export async function handleInvitaApi(request: Request, ctx: ApiContext): Promise<Response | null> {
   const url = new URL(request.url);
   const parts = url.pathname.replace(/\/+$/, '').split('/').filter(Boolean); // ["api", ...]
-  if (parts[0] !== 'api' || !['data', 'img', 'reservas', 'cuentas'].includes(parts[1])) return null;
+  if (parts[0] !== 'api' || !['data', 'img', 'reservas', 'cuentas', 'intereses'].includes(parts[1])) {
+    return null;
+  }
   const method = request.method.toUpperCase();
   const { store } = ctx;
 
@@ -319,10 +348,19 @@ export async function handleInvitaApi(request: Request, ctx: ApiContext): Promis
     /* ---------------- Datos públicos y edición ---------------- */
     if (parts[1] === 'data') {
       if (parts.length === 2 && method === 'GET') {
-        const [hosts, experiences] = await Promise.all([store.listHosts(), store.listExperiences()]);
+        const [hosts, all, ocupacion, session] = await Promise.all([
+          store.listHosts(),
+          store.listExperiences(),
+          store.ocupacion(todayIso()),
+          ctx.getSession(request).catch(() => null),
+        ]);
+        // Las experiencias ocultas sólo las ve el panel (con sesión)
+        const experiences = all
+          .filter((e) => session || !e.oculta)
+          .map((e) => ({ ...e, ocupacion: ocupacion[e.id] || {} }));
         return json({
           configured: true,
-          empty: hosts.length === 0 && experiences.length === 0,
+          empty: hosts.length === 0 && all.length === 0,
           hosts,
           experiences,
         });
@@ -483,6 +521,58 @@ export async function handleInvitaApi(request: Request, ctx: ApiContext): Promis
       throw new HttpError(404, 'Ruta no encontrada.');
     }
 
+    /* ---------------- Personas interesadas ---------------- */
+    if (parts[1] === 'intereses') {
+      const id = decodeURIComponent(parts[2] || '');
+      if (!id && method === 'POST') {
+        const body = await readJson<NuevoInteres>(request);
+        const exp = await store.getExperience(String(body.experienciaId || ''));
+        if (!exp || exp.oculta) throw new HttpError(404, 'Esta experiencia ya no está disponible.');
+        const nombre = String(body.nombre || '').trim().slice(0, 80);
+        const contacto = String(body.contacto || '').trim().slice(0, 120);
+        if (nombre.length < 2) throw new HttpError(400, 'Escribí tu nombre.');
+        if (contacto.replace(/\D/g, '').length < 8 && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contacto)) {
+          throw new HttpError(400, 'Dejá un WhatsApp o un correo para avisarte.');
+        }
+        const personas = Math.min(50, Math.max(1, Math.round(Number(body.personas) || 1)));
+        const interes: Interes = {
+          id: `int-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
+          experienciaId: exp.id,
+          experienciaTitulo: exp.titulo,
+          anfitrionesIds: exp.anfitrionesIds || [],
+          nombre,
+          contacto,
+          personas,
+          tipo: ['individual', 'privado', 'publico'].includes(String(body.tipo))
+            ? (body.tipo as TipoReserva)
+            : undefined,
+          mensaje: body.mensaje ? String(body.mensaje).slice(0, 500) : undefined,
+          creadaEn: nowIso(),
+        };
+        await store.insertInteres(interes);
+        return json({ ok: true }, 201);
+      }
+      const session = await requireSession(ctx, request);
+      const visible = (i: Interes, exps: Map<string, Experience>) =>
+        session.role === 'admin' ||
+        Boolean(session.hostId && (i.anfitrionesIds.includes(session.hostId) ||
+          exps.get(i.experienciaId)?.anfitrionesIds?.includes(session.hostId)));
+      const exps = new Map((await store.listExperiences()).map((e) => [e.id, e]));
+      if (!id && method === 'GET') {
+        const list = (await store.listIntereses())
+          .filter((i) => visible(i, exps))
+          .sort((a, b) => b.creadaEn.localeCompare(a.creadaEn));
+        return json({ intereses: list });
+      }
+      if (id && method === 'DELETE') {
+        const found = (await store.listIntereses()).find((i) => i.id === id);
+        if (found && !visible(found, exps)) throw new HttpError(403, 'Permisos insuficientes.');
+        await store.deleteInteres(id);
+        return json({ ok: true });
+      }
+      throw new HttpError(404, 'Ruta no encontrada.');
+    }
+
     /* ---------------- Reservas ---------------- */
     if (parts[1] === 'reservas') {
       const codigo = parts[2] ? normalizeCode(decodeURIComponent(parts[2])) : '';
@@ -490,21 +580,26 @@ export async function handleInvitaApi(request: Request, ctx: ApiContext): Promis
       if (!codigo && method === 'POST') {
         const data = validateNuevaReserva(await readJson<NuevaReserva>(request));
         const exp = await store.getExperience(data.experienciaId);
-        if (!exp) throw new HttpError(404, 'Esta experiencia ya no está disponible.');
-        const restantes = await store.adjustCupos(exp.id, -data.personas);
-        if (restantes === null) {
-          throw new HttpError(
-            409,
-            Number(exp.cuposDisponibles) > 1
-              ? `Solo quedan ${exp.cuposDisponibles} cupos para esta salida.`
-              : Number(exp.cuposDisponibles) === 1
-                ? 'Solo queda 1 cupo para esta salida.'
-                : 'Esta salida ya no tiene cupos.',
-          );
+        if (!exp || exp.oculta) throw new HttpError(404, 'Esta experiencia ya no está disponible.');
+        if (!getFechasProximas(exp).includes(data.fecha)) {
+          throw new HttpError(409, 'Esa fecha ya no está disponible. Elegí otra.');
         }
+        const ofrecidos = getTiposOfrecidos(exp);
+        const tipo: TipoReserva = data.tipo && ofrecidos.some((o) => o.tipo === data.tipo)
+          ? data.tipo
+          : ofrecidos[0].tipo;
+        const totales = Math.max(1, Number(exp.cuposTotales) || 1);
+        const personas = tipo === 'individual' ? 1 : data.personas;
+        if (personas > totales) {
+          throw new HttpError(400, `El máximo es ${totales} ${totales === 1 ? 'persona' : 'personas'}.`);
+        }
+        const ocupa = cuposQueOcupa(tipo, personas, totales);
         const ts = nowIso();
         const reserva: Reserva = {
           ...data,
+          tipo,
+          personas,
+          cuposOcupados: ocupa,
           codigo: newCode(),
           estado: 'pendiente_pago',
           experienciaTitulo: exp.titulo,
@@ -515,13 +610,22 @@ export async function handleInvitaApi(request: Request, ctx: ApiContext): Promis
           actualizadaEn: ts,
           historial: [{ estado: 'pendiente_pago', fecha: ts }],
         };
-        try {
-          await store.insertReserva(reserva);
-        } catch (err) {
-          await store.adjustCupos(exp.id, data.personas);
-          throw err;
+        const ocupados = await store.insertReservaSiHayLugar(reserva, totales);
+        if (ocupados === null) {
+          const ocup = (await store.ocupacion(data.fecha))[exp.id]?.[data.fecha] || 0;
+          const libres = Math.max(0, totales - ocup);
+          throw new HttpError(
+            409,
+            tipo !== 'publico' && libres > 0
+              ? 'Ya hay otras personas en esa fecha, así que no se puede reservar como grupo privado. Elegí otra fecha.'
+              : libres > 1
+                ? `Solo quedan ${libres} lugares en esa fecha.`
+                : libres === 1
+                  ? 'Solo queda 1 lugar en esa fecha.'
+                  : 'Esa fecha ya no tiene lugares.',
+          );
         }
-        return json({ reserva: toPublicReserva(reserva), cuposDisponibles: restantes }, 201);
+        return json({ reserva: toPublicReserva(reserva), libres: Math.max(0, totales - ocupados) }, 201);
       }
 
       if (codigo && method === 'GET') {
@@ -557,10 +661,6 @@ export async function handleInvitaApi(request: Request, ctx: ApiContext): Promis
         if (r.estado === 'cancelada') {
           throw new HttpError(409, 'Esta reserva ya fue cancelada.');
         }
-        let cuposDisponibles: number | null = null;
-        if (next === 'cancelada' && exp) {
-          cuposDisponibles = await store.adjustCupos(exp.id, r.personas);
-        }
         const ts = nowIso();
         const updated: Reserva = {
           ...r,
@@ -569,7 +669,7 @@ export async function handleInvitaApi(request: Request, ctx: ApiContext): Promis
           historial: [...(r.historial || []), { estado: next, fecha: ts, por: session.label }],
         };
         await store.updateReserva(updated);
-        return json({ reserva: updated, cuposDisponibles });
+        return json({ reserva: updated });
       }
 
       throw new HttpError(404, 'Ruta no encontrada.');

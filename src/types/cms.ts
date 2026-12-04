@@ -54,6 +54,14 @@ export interface DeparturePoint {
   hora?: string;
 }
 
+/**
+ * Cómo se reserva:
+ *  - individual: una sola persona, experiencia privada.
+ *  - privado: grupo privado; una reserva ocupa todos los cupos de la fecha.
+ *  - publico: grupo público; cada persona reserva su lugar y comparte con otras.
+ */
+export type TipoReserva = 'individual' | 'privado' | 'publico';
+
 /** Una modalidad de la experiencia (p. ej. Amanecer, Atardecer, Camping). */
 export interface ExperienceModalidad {
   id: string;
@@ -62,6 +70,8 @@ export interface ExperienceModalidad {
   duracion: string;
   /** Precio por persona según el punto de recogida (id del punto → GTQ). */
   precios: Record<string, number>;
+  /** Precio por punto según el tipo de reserva (si no, se usa `precios`). */
+  preciosTipo?: Partial<Record<TipoReserva, Record<string, number>>>;
   itinerario?: Array<{
     dia: number;
     titulo: string;
@@ -103,6 +113,12 @@ export interface Experience {
   edadMax?: number;
   /** Qué debe llevar el explorador. */
   llevar?: string[];
+  /** Precio por persona de cada tipo de reserva ofrecido (individual = precio total). */
+  tiposReserva?: Partial<Record<TipoReserva, number>>;
+  /** Oculta: no aparece en el sitio público (sí en el panel). */
+  oculta?: boolean;
+  /** Calculado por el servidor: cupos ocupados por fecha ("YYYY-MM-DD" → n). */
+  ocupacion?: Record<string, number>;
   /** Modalidades con su precio por punto e itinerario propio. */
   modalidadesDetalle?: ExperienceModalidad[];
   destacados?: string[];
@@ -179,6 +195,7 @@ export interface ReservaHistorial {
 /** Datos que envía el sitio público al reservar. */
 export interface NuevaReserva {
   experienciaId: string;
+  tipo?: TipoReserva;
   /** Fecha de salida "YYYY-MM-DD". */
   fecha: string;
   horario?: string;
@@ -196,6 +213,8 @@ export interface NuevaReserva {
 
 export interface Reserva extends NuevaReserva {
   codigo: string;
+  /** Cupos que ocupa (en grupo privado o individual: todos los de la fecha). */
+  cuposOcupados?: number;
   estado: ReservaEstado;
   experienciaTitulo: string;
   experienciaImagen?: string;
@@ -215,6 +234,7 @@ export interface ReservaPublica {
   experienciaTitulo: string;
   experienciaImagen?: string;
   experienciaDestino?: string;
+  tipo?: TipoReserva;
   fecha: string;
   horario?: string;
   modalidad: string;
@@ -229,4 +249,21 @@ export interface ReservaPublica {
   creadaEn: string;
   actualizadaEn: string;
   historial: ReservaHistorial[];
+}
+
+/** Persona interesada en una experiencia que todavía no tiene fecha. */
+export interface NuevoInteres {
+  experienciaId: string;
+  nombre: string;
+  contacto: string;
+  personas: number;
+  tipo?: TipoReserva;
+  mensaje?: string;
+}
+
+export interface Interes extends NuevoInteres {
+  id: string;
+  experienciaTitulo: string;
+  anfitrionesIds: string[];
+  creadaEn: string;
 }

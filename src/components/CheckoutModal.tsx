@@ -5,7 +5,9 @@ import type {
   Host,
   NuevaReserva,
   ReservaPublica,
+  TipoReserva,
 } from '../types/cms';
+import { TIPOS_RESERVA } from '../utils/cmsLogic';
 import { ESTADOS_RESERVA, toIsoDate } from '../utils/reservas';
 import { formatGTQ } from '../utils/cmsLogic';
 import {
@@ -25,6 +27,8 @@ interface CheckoutModalProps {
   departureDate: Date;
   timeSlot?: string;
   personas: number;
+  /** Tipo de reserva elegido (grupo público, privado o individual). */
+  tipo?: TipoReserva;
   unitPrice: number;
   cancellationPolicy: string;
   onClose: () => void;
@@ -85,6 +89,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   departureDate,
   timeSlot,
   personas,
+  tipo = 'publico',
   unitPrice,
   cancellationPolicy,
   onClose,
@@ -216,6 +221,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
     try {
       const reserva = await onReservationConfirmed({
         experienciaId: experience.id,
+        tipo,
         fecha: toIsoDate(departureDate),
         horario: timeSlot,
         modalidad: modality.nombre,
@@ -724,6 +730,10 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                   <b>{timeSlot}</b>
                 </li>
               )}
+              <li>
+                <span>Tipo</span>
+                <b>{TIPOS_RESERVA.find((t) => t.id === tipo)?.label}</b>
+              </li>
               <li>
                 <span>Modalidad</span>
                 <b>{modality.nombre}</b>

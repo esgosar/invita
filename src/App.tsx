@@ -5,6 +5,7 @@ import type {
   Experience,
   Host,
   HostAccountSummary,
+  Interes,
   NuevaReserva,
   Reserva,
   ReservaEstado,
@@ -69,6 +70,8 @@ export function App() {
   const [publishingData, setPublishingData] = useState(false);
   const [reservas, setReservas] = useState<Reserva[]>([]);
   const [importOpen, setImportOpen] = useState(false);
+  const [intereses, setIntereses] = useState<Interes[]>([]);
+  const [formNotice, setFormNotice] = useState('');
   const [reservasLoading, setReservasLoading] = useState(false);
 
   const navigate = (path: string) => {
@@ -174,13 +177,41 @@ export function App() {
     }
   };
 
+  const loadInterests = async () => {
+    try {
+      setIntereses(await dataService.listInterests());
+    } catch {
+      // no crítico
+    }
+  };
+
   useEffect(() => {
     if (adminToken && session) {
       loadReservations();
+      loadInterests();
     } else {
       setReservas([]);
+      setIntereses([]);
     }
   }, [adminToken, session]);
+
+  const interesadosPorExp = useMemo(() => {
+    const map: Record<string, Interes[]> = {};
+    for (const i of intereses) (map[i.experienciaId] ||= []).push(i);
+    return map;
+  }, [intereses]);
+
+  const handleRepeatExperience = (exp: Experience) => {
+    if (!canManageExperience(exp)) return;
+    const n = (interesadosPorExp[exp.id] || []).reduce((a, i) => a + (i.personas || 1), 0);
+    setFormNotice(
+      n > 0
+        ? `Elegí las nuevas fechas. ${n} ${n === 1 ? 'persona está interesada' : 'personas están interesadas'}: avisales cuando la publiques.`
+        : 'Elegí las nuevas fechas en "¿Cuándo se vive?".',
+    );
+    setEditingExperience({ ...exp, fechaSalida: '', fechasRepeticion: [], seRepite: false });
+    setExpFormOpen(true);
+  };
 
   const handleUpdateReservation = async (codigo: string, estado: ReservaEstado) => {
     const updated = await dataService.updateReservationStatus(codigo, estado, session?.label);
@@ -310,6 +341,8 @@ export function App() {
   }, [isCms, session, route, activeDetailExperience, hosts]);
 
   const isHostSession = session?.role === 'host' && Boolean(session.hostId);
+  // El sitio público nunca muestra las experiencias ocultas
+  const publicExperiences = useMemo(() => experiences.filter((e) => !e.oculta), [experiences]);
   const scopedHost = useMemo<Host | null>(() => {
     if (!isHostSession || !session?.hostId) return null;
     return (
@@ -589,6 +622,7 @@ export function App() {
   const handleLogout = async () => {
     const token = adminToken;
     dataService.setAuthToken(null);
+    dataService.init().then(() => loadAll());
     setAdminToken(null);
     setSession(null);
     setHostAccounts([]);
@@ -645,6 +679,8 @@ export function App() {
       setSecretInput('');
       setSecretError('');
       navigate(buildCmsPath('experiences'));
+      // Con sesión también se traen las experiencias ocultas
+      dataService.init().then(() => loadAll());
     } catch {
       setSecretError('Error de conexión con el servidor.');
     } finally {
@@ -698,7 +734,7 @@ export function App() {
           {!isCms && route.mode === 'public' && (
             <PublicPlatformView
               hosts={hosts}
-              experiences={experiences}
+              experiences={publicExperiences}
               initialQuery={route.query || ''}
               onSelectExperience={(exp) => navigate(buildExperiencePath(exp.id))}
               onSelectHost={(host) => navigate(buildHostPath(host.id))}
@@ -726,7 +762,7 @@ export function App() {
             <HostPublicPage
               host={hosts.find((h) => h.id === route.id) || null}
               hosts={hosts}
-              experiences={experiences}
+              experiences={publicExperiences}
               onNavigateHome={() => navigate(buildPublicSearchPath(''))}
               onSelectExperience={(exp) => navigate(buildExperiencePath(exp.id))}
               onFindBooking={() => navigate(buildBookingPath())}
@@ -738,7 +774,7 @@ export function App() {
           {!isCms && route.mode === 'experience' && (
             <ExperienceDetailPage
               experience={activeDetailExperience}
-              allExperiences={experiences}
+              allExperiences={publicExperiences}
               hosts={hosts}
               isAuthenticatedCms={isAuthenticated}
               onNavigateHome={(searchQuery) =>
@@ -749,6 +785,9 @@ export function App() {
               onFindBooking={(code) => navigate(buildBookingPath(code || ''))}
               onRequestAdminAccess={openAdminAccessModal}
               onReservationConfirmed={handleReservationConfirmed}
+              onInterest={async (nuevo) => {
+                await dataService.createInterest(nuevo);
+              }}
             />
           )}
 
@@ -759,11 +798,13 @@ export function App() {
               scopedHost={scopedHost}
               pendingInvitations={pendingInvitations}
               onCreateExperience={() => {
+                setFormNotice('');
                 setEditingExperience(null);
                 setExpFormOpen(true);
               }}
               onEditExperience={(exp) => {
                 if (!canManageExperience(exp)) return;
+                setFormNotice('');
                 setEditingExperience(exp);
                 setExpFormOpen(true);
               }}
@@ -772,6 +813,12 @@ export function App() {
               onPreviewExperience={(exp) => navigate(buildExperiencePath(exp.id))}
               onAcceptInvitation={handleAcceptInvitation}
               onDeclineInvitation={handleDeclineInvitation}
+              interesados={interesadosPorExp}
+              onRepeatExperience={handleRepeatExperience}
+              onDeleteInterest={async (id) => {
+                await dataService.deleteInterest(id);
+                setIntereses((prev) => prev.filter((i) => i.id !== id));
+              }}
               onImportExperiences={
                 session?.role === 'admin' ? () => setImportOpen(true) : undefined
               }
@@ -921,8 +968,12 @@ export function App() {
             hosts={hosts}
             experiences={experiences}
             lockedHostId={isHostSession ? session?.hostId : undefined}
-            onClose={() => setExpFormOpen(false)}
+            onClose={() => {
+              setExpFormOpen(false);
+              setFormNotice('');
+            }}
             onSave={handleSaveExperience}
+            notice={formNotice}
           />
 
           {importOpen && session?.role === 'admin' && (

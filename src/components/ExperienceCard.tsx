@@ -8,6 +8,7 @@ import {
   formatDateShort,
   formatGTQ,
   getExperienceElements,
+  getSiguienteFecha,
   resolveExperienceHosts,
 } from '../utils/cmsLogic';
 import { ResilientImage } from './ResilientImage';
@@ -29,9 +30,10 @@ export const ExperienceCard: React.FC<ExperienceCardProps> = ({
   const elementMetas = (elementList.length > 0 ? elementList : ['Fuego' as const]).map(
     (el) => ELEMENTS_META[el] || ELEMENTS_META.Fuego,
   );
-  const lowAvailability =
-    experience.cuposDisponibles > 0 && experience.cuposDisponibles <= 4;
-  const soldOut = experience.cuposDisponibles === 0;
+  const siguiente = getSiguienteFecha(experience);
+  const libres = siguiente ? siguiente.libres : 0;
+  const lowAvailability = Boolean(siguiente) && libres > 0 && libres <= 4;
+  const soldOut = Boolean(siguiente) && libres === 0;
 
   return (
     <article className="group bg-white rounded-2xl border border-[#E5E3DC] overflow-hidden flex flex-col transition-shadow duration-200 hover:shadow-[0_14px_34px_-16px_rgba(15,41,30,0.28)]">
@@ -57,11 +59,13 @@ export const ExperienceCard: React.FC<ExperienceCardProps> = ({
             <span className="truncate">{elementMetas.map((m) => m.label).join(' · ')}</span>
           </span>
           <span className="text-xs font-semibold tabular-nums drop-shadow-sm">
-            {soldOut
-              ? 'Cupo lleno'
-              : lowAvailability
-                ? `Últimos ${experience.cuposDisponibles} cupos`
-                : `${experience.cuposDisponibles} cupos libres`}
+            {!siguiente
+              ? 'Sin fecha aún'
+              : soldOut
+                ? 'Cupo lleno'
+                : lowAvailability
+                  ? `Últimos ${libres} lugares`
+                  : `${libres} lugares libres`}
           </span>
         </div>
       </div>
@@ -93,7 +97,7 @@ export const ExperienceCard: React.FC<ExperienceCardProps> = ({
         <div className="flex items-center gap-3 text-xs text-[#64748B] tabular-nums">
           <span className="inline-flex items-center gap-1">
             <Calendar className="w-3.5 h-3.5 text-[#64748B]" aria-hidden="true" />
-            {formatDateShort(experience.fechaSalida)}
+            {siguiente ? formatDateShort(siguiente.fecha) : "Sin fecha aún"}
           </span>
         </div>
 

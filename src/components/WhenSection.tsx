@@ -182,7 +182,8 @@ export const WhenSection: React.FC<WhenSectionProps> = ({
           ¿Qué días?
         </p>
         <p className="text-[11px] text-[#64748B] mb-2">
-          Tocá los días en el calendario. Si se repite, marcá todas las fechas.
+          Tocá los días en el calendario. Si se repite, marcá todas las fechas. Si todavía no tenés
+          fecha, dejalo vacío: la gente podrá tocar &ldquo;Me interesa&rdquo; y vas a ver cuántos hay.
           {!lessThanDay && dias > 1 ? ' Marcá sólo el día en que empieza.' : ''}
         </p>
         <RepeatCalendarPicker

@@ -1,5 +1,7 @@
-import type { ElementType, Experience } from '../types/cms';
+import type { ElementType, Experience, TipoReserva } from '../types/cms';
 import {
+  getCuposLibres,
+  getFechasProximas,
   describeExigencia,
   format24hTo12h,
   formatAgeRange,
@@ -20,6 +22,8 @@ export interface ExperienceModality {
   desc: string;
   duracion: string;
   precios: Record<string, number>;
+  /** Precio por punto según el tipo de reserva, si la modalidad lo define. */
+  preciosTipo?: Partial<Record<TipoReserva, Record<string, number>>>;
 }
 
 export interface ItineraryDay {
@@ -62,6 +66,7 @@ export interface ExperienceDetailViewModel {
 
 export interface UpcomingDepartureDate {
   fecha: Date;
+  iso: string;
   libres: number;
 }
 
@@ -641,7 +646,14 @@ export function buildExperienceDetailViewModel(
       if (Object.keys(precios).length === 0) {
         for (const p of pickupPoints) precios[p.id] = basePrice;
       }
-      return { id: m.id, nombre: m.nombre, desc: m.desc || '', duracion: m.duracion, precios };
+      return {
+        id: m.id,
+        nombre: m.nombre,
+        desc: m.desc || '',
+        duracion: m.duracion,
+        precios,
+        preciosTipo: m.preciosTipo,
+      };
     });
     base.itinerarios = Object.fromEntries(
       mods.map((m) => [
@@ -655,75 +667,12 @@ export function buildExperienceDetailViewModel(
   return base;
 }
 
+/** Fechas reales de hoy en adelante, con los lugares libres de cada una. Nunca inventa fechas. */
 export function generateUpcomingDates(experience: Experience): UpcomingDepartureDate[] {
-  const result: UpcomingDepartureDate[] = [];
-  const totalSpots = Math.max(1, Number(experience.cuposTotales) || 10);
-  const liveFree = Math.max(0, Number(experience.cuposDisponibles) || 0);
-
-  const parsedAnchor = experience.fechaSalida
-    ? new Date(`${experience.fechaSalida}T12:00:00`)
-    : null;
-  const cursor =
-    parsedAnchor && !Number.isNaN(parsedAnchor.getTime())
-      ? new Date(parsedAnchor)
-      : new Date();
-  cursor.setHours(12, 0, 0, 0);
-
-  // Explicit single-date experience (no repetition)
-  if (experience.seRepite === false) {
-    return [
-      {
-        fecha: new Date(cursor),
-        libres: liveFree,
-      },
-    ];
-  }
-
-  // Explicit recurring experience with host-selected calendar dates
-  if (experience.seRepite === true) {
-    const rawDates = [
-      ...(experience.fechaSalida ? [experience.fechaSalida] : []),
-      ...(Array.isArray(experience.fechasRepeticion) ? experience.fechasRepeticion : []),
-    ];
-    const uniqueSorted = Array.from(
-      new Set(rawDates.filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d))),
-    ).sort();
-
-    if (uniqueSorted.length > 0) {
-      return uniqueSorted.map((dateStr) => {
-        const d = new Date(`${dateStr}T12:00:00`);
-        d.setHours(12, 0, 0, 0);
-        return {
-          fecha: d,
-          libres: dateStr === experience.fechaSalida ? liveFree : totalSpots,
-        };
-      });
-    }
-  }
-
-  // Legacy / seed experiences without explicit seRepite flag: primary + 5 weekend dates
-  result.push({
-    fecha: new Date(cursor),
-    libres: liveFree,
+  return getFechasProximas(experience).map((fecha) => {
+    const d = new Date(`${fecha}T12:00:00`);
+    return { fecha: d, iso: fecha, libres: getCuposLibres(experience, fecha) };
   });
-
-  let seed = (experience.id || 'invita').length * 13;
-  while (result.length < 6) {
-    cursor.setDate(cursor.getDate() + 1);
-    if ([5, 6, 0].includes(cursor.getDay())) {
-      seed = (seed * 9301 + 49297) % 233280;
-      const estimatedFree = Math.max(
-        1,
-        Math.min(totalSpots, Math.round(Math.max(2, totalSpots - 1) * (seed / 233280))),
-      );
-      result.push({
-        fecha: new Date(cursor),
-        libres: estimatedFree,
-      });
-    }
-  }
-
-  return result;
 }
 
 export function computeReservationTotals(
@@ -959,4 +908,26 @@ export function buildRecorrido(params: {
   }
 
   return { dias, markers };
+}
+
+/**
+ * Precio por persona (o total, si es individual) según tipo, modalidad y punto.
+ * Orden: precio del tipo en esa modalidad y punto → precio del tipo → precio de la modalidad.
+ */
+export function precioReserva(
+  experience: Experience,
+  modality: ExperienceModality,
+  pointId: string,
+  tipo: TipoReserva,
+): number {
+  const porTipo = modality.preciosTipo?.[tipo]?.[pointId];
+  if (Number(porTipo) > 0) return Number(porTipo);
+  const precioTipo = Number(experience.tiposReserva?.[tipo]);
+  const tieneModalidades = (experience.modalidadesDetalle || []).length > 0;
+  // Sin modalidades propias, el precio es directamente el del tipo
+  if (!tieneModalidades && precioTipo > 0) return precioTipo;
+  if (tipo !== 'publico' && precioTipo > 0) return precioTipo;
+  const base = modality.precios[pointId] ?? Object.values(modality.precios)[0];
+  if (Number(base) > 0) return Number(base);
+  return Number(experience.tiposReserva?.[tipo]) || Number(experience.precioGTQ) || 0;
 }

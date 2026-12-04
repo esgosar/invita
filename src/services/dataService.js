@@ -788,7 +788,8 @@ export const dataService = {
   /** Consulta el servidor y, si tiene datos, los usa como fuente de verdad. */
   async init() {
     try {
-      const data = await api('/api/data');
+      // Con sesión el servidor incluye también las experiencias ocultas
+      const data = await api('/api/data', { auth: Boolean(remote.token) });
       if (data.empty) {
         remote.status = 'empty';
       } else {
@@ -834,20 +835,28 @@ export const dataService = {
   /** Crea una reserva y descuenta los cupos. Devuelve la reserva pública y los cupos restantes. */
   async createReservation(nueva) {
     assertWritable();
-    if (isOnline()) {
-      const data = await api('/api/reservas', { method: 'POST', body: nueva });
-      const experiences = await this.getExperiences();
-      writeCollection(
-        STORAGE_KEYS.EXPERIENCES,
-        experiences.map((e) =>
-          e.id === nueva.experienciaId ? { ...e, cuposDisponibles: data.cuposDisponibles } : e,
-        ),
-      );
-      rememberReservationCode(data.reserva.codigo);
-      return { reserva: data.reserva, cuposDisponibles: data.cuposDisponibles };
-    }
+    const data = await api('/api/reservas', { method: 'POST', body: nueva });
+    rememberReservationCode(data.reserva.codigo);
+    await this.init(); // vuelve a leer la disponibilidad por fecha
+    return { reserva: data.reserva, libres: data.libres };
+  },
 
-    throw new Error('Las reservas no están disponibles en este momento.');
+  // ---------------- INTERESADOS ----------------
+  /** Registra a una persona interesada en una experiencia sin fechas próximas. */
+  async createInterest(nuevo) {
+    assertWritable();
+    await api('/api/intereses', { method: 'POST', body: nuevo });
+  },
+
+  async listInterests() {
+    if (!isOnline()) return [];
+    const data = await api('/api/intereses', { auth: true });
+    return data.intereses || [];
+  },
+
+  async deleteInterest(id) {
+    assertWritable();
+    await api(`/api/intereses/${encodeURIComponent(id)}`, { method: 'DELETE', auth: true });
   },
 
   /** Estado de una reserva a partir de su código (lo que ve el cliente). */
@@ -888,17 +897,7 @@ export const dataService = {
         body: { estado },
         auth: true,
       });
-      if (typeof data.cuposDisponibles === 'number') {
-        const experiences = await this.getExperiences();
-        writeCollection(
-          STORAGE_KEYS.EXPERIENCES,
-          experiences.map((e) =>
-            e.id === data.reserva.experienciaId
-              ? { ...e, cuposDisponibles: data.cuposDisponibles }
-              : e,
-          ),
-        );
-      }
+      if (estado === 'cancelada') await this.init();
       return data.reserva;
     }
     throw new Error('No se puede actualizar la reserva en este momento.');

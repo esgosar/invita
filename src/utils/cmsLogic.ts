@@ -1,4 +1,5 @@
 import type {
+  TipoReserva,
   DifficultyType,
   ElementType,
   Experience,
@@ -168,6 +169,93 @@ export const LANGUAGE_OPTIONS = [
   'Italiano',
   'Portugués',
 ];
+
+export const TIPOS_RESERVA: Array<{
+  id: TipoReserva;
+  label: string;
+  corto: string;
+  descripcion: string;
+}> = [
+  {
+    id: 'publico',
+    label: 'Grupo público',
+    corto: 'Grupo público',
+    descripcion: 'Cada persona reserva su lugar y comparte la experiencia con otras personas.',
+  },
+  {
+    id: 'privado',
+    label: 'Grupo privado',
+    corto: 'Grupo privado',
+    descripcion: 'Una sola reserva ocupa todos los cupos: sólo vas con tu grupo.',
+  },
+  {
+    id: 'individual',
+    label: 'Individual',
+    corto: 'Individual',
+    descripcion: 'Para una sola persona, de forma privada.',
+  },
+];
+
+/** Tipos de reserva que ofrece la experiencia, con su precio (compatible con datos viejos). */
+export function getTiposOfrecidos(
+  exp: Pick<Experience, 'tiposReserva' | 'cuposTotales' | 'precioGTQ'>,
+): Array<{ tipo: TipoReserva; precio: number }> {
+  const out: Array<{ tipo: TipoReserva; precio: number }> = [];
+  const t = exp.tiposReserva || {};
+  const totales = Number(exp.cuposTotales) || 1;
+  for (const { id } of TIPOS_RESERVA) {
+    const precio = Number(t[id]);
+    if (!(precio > 0)) continue;
+    if (totales <= 1 && id !== 'individual') continue;
+    out.push({ tipo: id, precio });
+  }
+  if (out.length === 0) {
+    out.push({ tipo: totales <= 1 ? 'individual' : 'publico', precio: Number(exp.precioGTQ) || 0 });
+  }
+  return out;
+}
+
+/** Cupos que ocupa una reserva según su tipo. */
+export function cuposQueOcupa(tipo: TipoReserva | undefined, personas: number, cuposTotales: number): number {
+  return tipo === 'privado' || tipo === 'individual' ? Math.max(1, cuposTotales) : Math.max(1, personas);
+}
+
+function todayIso(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+/** Fechas de la experiencia de hoy en adelante, ordenadas. */
+export function getFechasProximas(
+  exp: Pick<Experience, 'fechaSalida' | 'fechasRepeticion' | 'seRepite'>,
+  desde: string = todayIso(),
+): string[] {
+  const all = [
+    ...(exp.fechaSalida ? [exp.fechaSalida] : []),
+    ...(exp.seRepite !== false && Array.isArray(exp.fechasRepeticion) ? exp.fechasRepeticion : []),
+  ];
+  return Array.from(new Set(all.filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d) && d >= desde))).sort();
+}
+
+/** Lugares libres en una fecha. */
+export function getCuposLibres(
+  exp: Pick<Experience, 'cuposTotales' | 'ocupacion'>,
+  fecha: string,
+): number {
+  const total = Math.max(1, Number(exp.cuposTotales) || 1);
+  return Math.max(0, total - (Number(exp.ocupacion?.[fecha]) || 0));
+}
+
+/** Próxima fecha con lugares (o la próxima fecha, aunque esté llena). */
+export function getSiguienteFecha(
+  exp: Pick<Experience, 'fechaSalida' | 'fechasRepeticion' | 'seRepite' | 'cuposTotales' | 'ocupacion'>,
+): { fecha: string; libres: number } | null {
+  const fechas = getFechasProximas(exp);
+  if (fechas.length === 0) return null;
+  const conLugar = fechas.find((f) => getCuposLibres(exp, f) > 0);
+  const fecha = conLugar || fechas[0];
+  return { fecha, libres: getCuposLibres(exp, fecha) };
+}
 
 /** Imágenes que ya usa otra experiencia (para evitar reutilizarlas). */
 export function findReusedImages(

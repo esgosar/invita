@@ -2,7 +2,7 @@
  * Almacenamiento en memoria para el servidor de desarrollo (server.ts).
  * Se guarda en un archivo JSON para no perder datos al reiniciar.
  */
-import type { Experience, Host, Reserva } from '../src/types/cms';
+import type { Experience, Host, Interes, Reserva } from '../src/types/cms';
 import type { StoredAccount } from './accounts';
 import type { InvitaStore, StoredImage } from './invitaApi';
 
@@ -12,6 +12,7 @@ interface Snapshot {
   imagenes: Record<string, StoredImage>;
   reservas: Record<string, Reserva>;
   cuentas?: Record<string, StoredAccount>;
+  intereses?: Record<string, Interes>;
 }
 
 export function createMemoryStore(options: {
@@ -50,14 +51,36 @@ export function createMemoryStore(options: {
       delete data.experiencias[id];
       persist();
     },
-    async adjustCupos(id, delta) {
-      const exp = data.experiencias[id];
-      if (!exp) return null;
-      const next = Number(exp.cuposDisponibles) + delta;
-      if (next < 0) return null;
-      exp.cuposDisponibles = Math.min(Number(exp.cuposTotales), next);
+    async insertReservaSiHayLugar(r, cuposTotales) {
+      const ocupa = Math.max(1, Number(r.cuposOcupados) || r.personas);
+      const usados = Object.values(data.reservas)
+        .filter((x) => x.experienciaId === r.experienciaId && x.fecha === r.fecha && x.estado !== 'cancelada')
+        .reduce((acc, x) => acc + (Number(x.cuposOcupados) || x.personas), 0);
+      if (usados + ocupa > cuposTotales) return null;
+      if (data.reservas[r.codigo]) throw new Error('Código duplicado');
+      data.reservas[r.codigo] = clone(r);
       persist();
-      return exp.cuposDisponibles;
+      return usados + ocupa;
+    },
+    async ocupacion(desde) {
+      const out: Record<string, Record<string, number>> = {};
+      for (const x of Object.values(data.reservas)) {
+        if (x.estado === 'cancelada' || x.fecha < desde) continue;
+        const m = (out[x.experienciaId] ||= {});
+        m[x.fecha] = (m[x.fecha] || 0) + (Number(x.cuposOcupados) || x.personas);
+      }
+      return out;
+    },
+    async insertInteres(i) {
+      data.intereses = { ...(data.intereses || {}), [i.id]: clone(i) };
+      persist();
+    },
+    async listIntereses() {
+      return clone(Object.values(data.intereses || {}));
+    },
+    async deleteInteres(id) {
+      if (data.intereses) delete data.intereses[id];
+      persist();
     },
     async replaceAll(hosts, experiences) {
       data.hosts = Object.fromEntries(hosts.map((h) => [h.id, clone(h)]));

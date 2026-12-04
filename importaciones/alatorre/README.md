@@ -4,6 +4,11 @@
 convertidas al formato de INVITÁ (con fotos, modalidades, precios por punto de
 recogida e itinerarios).
 
+- Se importan **ocultas**: revisalas y publicalas desde el panel (Editar → "¿Se muestra en el sitio?").
+- **Sin fechas inventadas**: sólo tienen fecha las salidas grupales del sitio que todavía no pasaron
+  (Atitlán, Rostro Maya y Tikal). Las demás muestran "Me interesa".
+- **Tres precios** según el sitio: individual, grupo privado ("grupo") y grupo público ("grupal").
+
 ## Cómo subirlas
 
 1. Entrá al panel como **admin** → **Experiencias** → **Importar experiencias**.

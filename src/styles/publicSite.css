@@ -3835,3 +3835,222 @@ body.invita-public-body {
   font-size: 12.5px;
   color: var(--suave);
 }
+
+/* Tipo de reserva en la caja de reserva */
+.invita-public .cr-tipos {
+  display: grid;
+  gap: 6px;
+}
+
+.invita-public .cr-tipo {
+  display: grid;
+  gap: 1px;
+  text-align: left;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: inset 0 0 0 1px var(--linea);
+  transition: box-shadow .15s, background-color .15s;
+}
+
+.invita-public .cr-tipo b {
+  font-size: 14px;
+}
+
+.invita-public .cr-tipo small {
+  font-size: 12px;
+  color: var(--suave);
+  line-height: 1.35;
+}
+
+.invita-public .cr-tipo em {
+  font-style: normal;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--terracota-osc);
+}
+
+.invita-public .cr-tipo.on {
+  background: #FFF7ED;
+  box-shadow: inset 0 0 0 2px var(--terracota);
+}
+
+.invita-public .cr-nota-tipo {
+  margin: -4px 0 10px;
+  font-size: 12.5px;
+  color: var(--suave);
+}
+
+.invita-public .cr-sin-fecha {
+  margin-top: 6px;
+  padding: 16px;
+  border-radius: 14px;
+  background: #F8FAFC;
+  box-shadow: inset 0 0 0 1px var(--linea);
+  display: grid;
+  gap: 6px;
+}
+
+.invita-public .cr-sin-fecha b {
+  font-size: 15px;
+}
+
+.invita-public .cr-sin-fecha p {
+  margin: 0 0 6px;
+  font-size: 13.5px;
+  color: var(--suave);
+}
+
+/* Modal "Me interesa" */
+.invita-public .interes-fondo {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  background: rgba(15, 23, 42, .55);
+  display: grid;
+  place-items: center;
+  padding: 16px;
+}
+
+.invita-public .interes {
+  position: relative;
+  width: 100%;
+  max-width: 440px;
+  max-height: 92vh;
+  overflow-y: auto;
+  background: #fff;
+  border-radius: 20px;
+  padding: 24px;
+  box-shadow: 0 24px 60px rgba(15, 23, 42, .3);
+}
+
+.invita-public .interes h2 {
+  margin: 0 0 6px;
+  font-size: 22px;
+}
+
+.invita-public .interes-sub {
+  margin: 0 0 16px;
+  font-size: 14px;
+  color: var(--suave);
+}
+
+.invita-public .interes-cerrar {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: #F1F5F9;
+}
+
+.invita-public .interes-cerrar svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+}
+
+.invita-public .interes-campo {
+  display: grid;
+  gap: 5px;
+  margin: 0 0 12px;
+  border: 0;
+  padding: 0;
+}
+
+.invita-public .interes-campo > span,
+.invita-public .interes-campo legend {
+  font-size: 13px;
+  font-weight: 700;
+  padding: 0;
+  margin-bottom: 5px;
+}
+
+.invita-public .interes-campo input,
+.invita-public .interes-campo textarea {
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1.5px solid var(--linea);
+  font: inherit;
+  font-size: 14.5px;
+  background: #fff;
+}
+
+.invita-public .interes-campo input:focus,
+.invita-public .interes-campo textarea:focus {
+  outline: none;
+  border-color: var(--terracota);
+}
+
+.invita-public .interes-fila {
+  grid-template-columns: 1fr auto;
+  align-items: center;
+}
+
+.invita-public .interes-tipos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.invita-public .interes-tipos button {
+  padding: 7px 12px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 600;
+  box-shadow: inset 0 0 0 1px var(--linea);
+  background: #fff;
+}
+
+.invita-public .interes-tipos button.on {
+  background: var(--noche);
+  color: #fff;
+  box-shadow: none;
+}
+
+.invita-public .interes-error {
+  color: #B91C1C;
+  font-size: 13.5px;
+  margin: 0 0 10px;
+}
+
+.invita-public .interes-enviar {
+  width: 100%;
+}
+
+.invita-public .interes-ok {
+  text-align: center;
+  display: grid;
+  gap: 10px;
+  justify-items: center;
+  padding: 10px 0;
+}
+
+.invita-public .interes-ok-ico {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 26px;
+  font-weight: 800;
+  color: #fff;
+  background: #0F766E;
+}
+
+.invita-public .interes-ok p {
+  margin: 0;
+  color: var(--suave);
+  font-size: 14.5px;
+}
+
+.invita-public .prod-badge-gris {
+  background: rgba(15, 23, 42, .78);
+  color: #fff;
+}

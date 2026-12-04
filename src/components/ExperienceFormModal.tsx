@@ -15,6 +15,7 @@ import {
 import type {
   ElementType,
   Experience,
+  TipoReserva,
   Host,
 } from '../types/cms';
 import {
@@ -22,6 +23,7 @@ import {
   describeExigencia,
   difficultyFromScore,
   ELEMENT_ORDER,
+  TIPOS_RESERVA,
   ELEMENTS_META,
   findReusedImages,
   format24hTo12h,
@@ -39,6 +41,7 @@ import { ExperienceCard } from './ExperienceCard';
 import { hasCuratedItinerary } from '../utils/experienceDetails';
 import { DeparturePointsEditor } from './DeparturePointsEditor';
 import { WhenSection } from './WhenSection';
+import { ReservationTypesEditor } from './ReservationTypesEditor';
 import { ExperienceGalleryManager } from './ExperienceGalleryManager';
 import { LocationSearchMap, type MapMarker } from './LocationSearchMap';
 import { MultiHostSelector } from './MultiHostSelector';
@@ -52,6 +55,8 @@ interface ExperienceFormModalProps {
   lockedHostId?: string;
   onClose: () => void;
   onSave: (payload: Omit<Experience, 'id'> & { id?: string }) => Promise<void>;
+  /** Aviso arriba del formulario; si existe, se abre directo en "¿Cuándo se vive?". */
+  notice?: string;
 }
 
 const EMPTY_FORM = (): Omit<Experience, 'id'> => ({
@@ -62,7 +67,9 @@ const EMPTY_FORM = (): Omit<Experience, 'id'> => ({
   elementos: ['Fuego'],
   incluyeTransporte: false,
   puntosSalida: [],
-  precioGTQ: 550,
+  precioGTQ: 0,
+  tiposReserva: { publico: 0 },
+  oculta: false,
   fechaSalida: '',
   duracion: '1 día',
   duracionDias: 1,
@@ -268,7 +275,7 @@ const ERROR_TARGET: Record<string, string> = {
   precioGTQ: 'exp-precio',
   fechaSalida: 'exp-cuando-dias',
   cuposTotales: 'exp-cupos-totales',
-  cuposDisponibles: 'exp-cupos-disp',
+  cuposDisponibles: 'exp-cupos-totales',
   edad: 'exp-edad-min',
   duracion: 'exp-cuando',
   horariosDisponibles: 'exp-hora-inicio',
@@ -286,6 +293,7 @@ export const ExperienceFormModal: React.FC<ExperienceFormModalProps> = ({
   lockedHostId,
   onClose,
   onSave,
+  notice,
 }) => {
   const [form, setForm] = useState<Omit<Experience, 'id'> & { id?: string }>(
     EMPTY_FORM(),
@@ -320,6 +328,12 @@ export const ExperienceFormModal: React.FC<ExperienceFormModalProps> = ({
           ? [...initialExperience.horariosDisponibles]
           : [],
         elementos: getExperienceElements(initialExperience),
+        tiposReserva:
+          initialExperience.tiposReserva && Object.keys(initialExperience.tiposReserva).length > 0
+            ? { ...initialExperience.tiposReserva }
+            : Number(initialExperience.cuposTotales) <= 1
+              ? { individual: initialExperience.precioGTQ }
+              : { publico: initialExperience.precioGTQ },
         fechasRepeticion:
           initialExperience.seRepite && (initialExperience.fechasRepeticion || []).length > 0
             ? [...(initialExperience.fechasRepeticion || [])]
@@ -355,6 +369,15 @@ export const ExperienceFormModal: React.FC<ExperienceFormModalProps> = ({
     setShowAllErrors(false);
     setSaveError('');
   }, [isOpen, initialExperience, lockedHostId]);
+
+  // "Repetir experiencia": abrir directo en las fechas
+  useEffect(() => {
+    if (!isOpen || !notice) return;
+    const t = window.setTimeout(() => {
+      document.getElementById('exp-cuando')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 250);
+    return () => window.clearTimeout(t);
+  }, [isOpen, notice]);
 
   const currentId = form.id;
   const usedElsewhere = useMemo(() => {
@@ -441,9 +464,20 @@ export const ExperienceFormModal: React.FC<ExperienceFormModalProps> = ({
     void _g;
     const edadMin = Number.isFinite(form.edadMin) ? form.edadMin : undefined;
     const edadMax = Number.isFinite(form.edadMax) ? form.edadMax : undefined;
+    const totales = Math.max(1, Math.round(Number(form.cuposTotales) || 1));
+    const tiposReserva: Partial<Record<TipoReserva, number>> = {};
+    for (const [k, v] of Object.entries(form.tiposReserva || {})) {
+      if ((totales > 1 || k === 'individual') && Number(v) > 0) tiposReserva[k as TipoReserva] = Number(v);
+    }
+    const precios = Object.values(tiposReserva).filter((v): v is number => Number(v) > 0);
     return {
       ...rest,
       ...extras,
+      cuposTotales: totales,
+      cuposDisponibles: totales,
+      tiposReserva,
+      precioGTQ: precios.length > 0 ? Math.min(...precios) : 0,
+      oculta: Boolean(form.oculta),
       fechaSalida: derived.fechaSalida,
       horaDestino,
       horaFin,
@@ -469,12 +503,37 @@ export const ExperienceFormModal: React.FC<ExperienceFormModalProps> = ({
     if (curatedItinerary) delete validation.horaDestino;
     // Con transporte la hora sale de los puntos de salida (ya se valida ahí)
     if (form.incluyeTransporte) delete validation.horariosDisponibles;
+    // Sin fechas también se puede publicar: se muestra "Me interesa" y no se pide hora
+    if ((form.fechasRepeticion || []).length === 0) {
+      delete validation.fechaSalida;
+      delete validation.fechasRepeticion;
+      delete validation.horariosDisponibles;
+      delete validation.horaDestino;
+    }
+    // Con itinerario propio por modalidad la hora ya está en el itinerario
+    if ((form.modalidadesDetalle || []).some((m) => (m.itinerario || []).length > 0)) {
+      delete validation.horaDestino;
+    }
+    // Cada forma de reservar que se ofrece necesita su precio
+    {
+      const totales = Math.max(1, Math.round(Number(form.cuposTotales) || 1));
+      const activos = Object.entries(form.tiposReserva || {}).filter(
+        ([k]) => totales > 1 || k === 'individual',
+      );
+      const sinPrecio = activos.find(([, v]) => !(Number(v) > 0));
+      if (activos.length === 0) {
+        validation.precioGTQ = 'Elegí cómo se reserva (grupo público, privado o individual).';
+      } else if (sinPrecio) {
+        const label = TIPOS_RESERVA.find((t) => t.id === sinPrecio[0])?.label || sinPrecio[0];
+        validation.precioGTQ = `Poné el precio de "${label}".`;
+      }
+    }
     // Mismo orden que el formulario, así "lo primero que falta" es lo de más arriba
     const ORDER = [
       'titulo', 'elementos', 'destino',
       'duracion', 'fechaSalida', 'fechasRepeticion', 'horariosDisponibles',
       ...(form.incluyeTransporte ? ['puntosSalida', 'horaDestino'] : ['horaDestino', 'puntosSalida']),
-      'precioGTQ', 'cuposTotales', 'cuposDisponibles', 'edad',
+      'cuposTotales', 'precioGTQ', 'edad',
       'imagenPrincipal', 'descripcion', 'anfitrionesIds',
     ];
     const sortedValidation: Record<string, string> = {};
@@ -588,6 +647,11 @@ export const ExperienceFormModal: React.FC<ExperienceFormModalProps> = ({
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
             {/* Form Column */}
             <div className="lg:col-span-7 space-y-4">
+              {notice && (
+                <p className="rounded-xl border border-[#FDBA74] bg-[#FFF7ED] px-4 py-3 text-sm font-semibold text-[#9A3412]">
+                  {notice}
+                </p>
+              )}
               {/* Lo básico */}
               <section className="bg-white rounded-2xl border border-[#E5E3DC] p-5 space-y-5">
                 <div>
@@ -819,67 +883,21 @@ export const ExperienceFormModal: React.FC<ExperienceFormModalProps> = ({
                 )}
               </section>
 
-              {/* Precio, cupos y edades */}
+              {/* Cupo, tipo de reserva, precio y edades */}
               <section className="bg-white rounded-2xl border border-[#E5E3DC] p-5 space-y-4">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div>
-                    <Question htmlFor="exp-precio" hint="Por persona, en quetzales.">
-                      ¿Cuánto cobrarás?
-                    </Question>
-                    <div className="relative">
-                      <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm font-semibold text-[#64748B] pointer-events-none">
-                        Q
-                      </span>
-                      <SmartNumberInput
-                        id="exp-precio"
-                        value={form.precioGTQ}
-                        onChangeNumber={(nextVal) => {
-                          setForm({ ...form, precioGTQ: nextVal });
-                          setErrors({ ...errors, precioGTQ: '' });
-                        }}
-                        placeholder="550"
-                        className="w-full h-10 pl-7 pr-3 rounded-lg border border-[#CBD5E1] text-sm tabular-nums focus:outline-none focus:border-[#0F291E]"
-                      />
-                    </div>
-                    {errors.precioGTQ && (
-                      <p className="mt-1 text-xs text-[#DC2626]">{errors.precioGTQ}</p>
-                    )}
-                  </div>
-
-                  <div>
-                    <Question htmlFor="exp-cupos-totales">¿Cuántas personas pueden participar?</Question>
-                    <SmartNumberInput
-                      id="exp-cupos-totales"
-                      value={form.cuposTotales}
-                      onChangeNumber={(nextVal) => {
-                        setForm({ ...form, cuposTotales: nextVal });
-                        setErrors({ ...errors, cuposTotales: '' });
-                      }}
-                      placeholder="12"
-                      className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1] text-sm tabular-nums focus:outline-none focus:border-[#0F291E]"
-                    />
-                    {errors.cuposTotales && (
-                      <p className="mt-1 text-xs text-[#DC2626]">{errors.cuposTotales}</p>
-                    )}
-                  </div>
-
-                  <div>
-                    <Question htmlFor="exp-cupos-disp">¿Cuántos lugares quedan libres?</Question>
-                    <SmartNumberInput
-                      id="exp-cupos-disp"
-                      value={form.cuposDisponibles}
-                      onChangeNumber={(nextVal) => {
-                        setForm({ ...form, cuposDisponibles: nextVal });
-                        setErrors({ ...errors, cuposDisponibles: '' });
-                      }}
-                      placeholder="12"
-                      className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1] text-sm tabular-nums focus:outline-none focus:border-[#0F291E]"
-                    />
-                    {errors.cuposDisponibles && (
-                      <p className="mt-1 text-xs text-[#DC2626]">{errors.cuposDisponibles}</p>
-                    )}
-                  </div>
-                </div>
+                <ReservationTypesEditor
+                  cuposTotales={form.cuposTotales}
+                  tipos={form.tiposReserva || {}}
+                  errors={errors}
+                  onChange={(patch) => {
+                    setForm({
+                      ...form,
+                      ...(patch.cuposTotales !== undefined ? { cuposTotales: patch.cuposTotales } : {}),
+                      ...(patch.tipos !== undefined ? { tiposReserva: patch.tipos } : {}),
+                    });
+                    setErrors({ ...errors, precioGTQ: '', cuposTotales: '' });
+                  }}
+                />
 
                 <div>
                   <Question hint="Dejá vacío el máximo si no hay límite.">
@@ -994,6 +1012,25 @@ export const ExperienceFormModal: React.FC<ExperienceFormModalProps> = ({
                     items={form.llevar || []}
                     onChange={(next) => setForm({ ...form, llevar: next })}
                     placeholder="Ej. Chumpa, linterna, zapatos de montaña..."
+                  />
+                </div>
+              </section>
+
+              {/* Visibilidad */}
+              <section className="bg-white rounded-2xl border border-[#E5E3DC] p-5">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <p className="text-sm font-bold text-[#0F291E]">¿Se muestra en el sitio?</p>
+                    <p className="text-[11px] text-[#64748B]">
+                      {form.oculta
+                        ? 'Oculta: sólo la ven los anfitriones y el administrador en el panel.'
+                        : 'Publicada: cualquiera la ve. Si no tiene fechas, se muestra un botón de "Me interesa".'}
+                    </p>
+                  </div>
+                  <YesNo
+                    label="¿Se muestra en el sitio?"
+                    value={!form.oculta}
+                    onChange={(visible) => setForm({ ...form, oculta: !visible })}
                   />
                 </div>
               </section>

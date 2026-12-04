@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  cuposQueOcupa,
+  getTiposOfrecidos,
   resolveExperienceHosts,
   canSafelyDeleteHost,
   filterHosts,
@@ -377,12 +379,14 @@ test('detail view model shows custom gallery photos and respects recurring vs si
   const customRecurring: Experience = {
     ...sampleExperiences[0],
     id: 'exp-custom-tour',
-    fechaSalida: '2026-12-10',
+    fechaSalida: '2030-12-10',
     galeriaImagenes: ['/img/fuego2.webp', '/img/momento7.webp'],
     seRepite: true,
-    fechasRepeticion: ['2026-12-10', '2026-12-14', '2026-12-19'],
+    fechasRepeticion: ['2030-12-10', '2030-12-14', '2030-12-19'],
     esMenorAUnDia: true,
     horariosDisponibles: ['08:00 am', '02:00 pm'],
+    // 10 lugares ocupados el 10 de diciembre
+    ocupacion: { '2030-12-10': 10 },
   };
 
   const vm = buildExperienceDetailViewModel(customRecurring);
@@ -392,6 +396,7 @@ test('detail view model shows custom gallery photos and respects recurring vs si
     '/img/momento7.webp',
   ]);
 
+  // Cupos por fecha: total menos lo ocupado en esa fecha
   const recurringDates = generateUpcomingDates(customRecurring);
   assert.equal(recurringDates.length, 3);
   assert.equal(recurringDates[0].fecha.getDate(), 10);
@@ -408,6 +413,29 @@ test('detail view model shows custom gallery photos and respects recurring vs si
   const singleDates = generateUpcomingDates(singleDateExp);
   assert.equal(singleDates.length, 1);
   assert.equal(singleDates[0].fecha.getDate(), 10);
+
+  // Nunca se inventan fechas: sin fechas futuras no hay fechas
+  const pastOnly: Experience = { ...customRecurring, fechaSalida: '2020-01-01', fechasRepeticion: [] };
+  assert.equal(generateUpcomingDates(pastOnly).length, 0);
 });
+
+test('tipos de reserva: cupo 1 es individual; privado ocupa todos los cupos', () => {
+  const base = { ...sampleExperiences[0], cuposTotales: 1, precioGTQ: 300, tiposReserva: undefined };
+  assert.deepEqual(getTiposOfrecidos(base), [{ tipo: 'individual', precio: 300 }]);
+
+  const grupo = {
+    ...sampleExperiences[0],
+    cuposTotales: 8,
+    tiposReserva: { publico: 200, privado: 250, individual: 400 },
+  };
+  assert.deepEqual(
+    getTiposOfrecidos(grupo).map((t) => t.tipo),
+    ['publico', 'privado', 'individual'],
+  );
+  assert.equal(cuposQueOcupa('publico', 3, 8), 3);
+  assert.equal(cuposQueOcupa('privado', 3, 8), 8);
+  assert.equal(cuposQueOcupa('individual', 1, 8), 8);
+});
+
 
 
