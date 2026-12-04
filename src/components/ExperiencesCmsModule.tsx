@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import {
   Check,
+  FileUp,
   Clock,
   Copy,
   Eye,
@@ -39,6 +40,8 @@ interface ExperiencesCmsModuleProps {
   onDeclineInvitation?: (exp: Experience) => Promise<void>;
   /** Contenido extra arriba del módulo (estado del servidor, reservas pendientes). */
   topSlot?: React.ReactNode;
+  /** Sólo admin: agregar experiencias desde un archivo. */
+  onImportExperiences?: () => void;
 }
 
 export const ExperiencesCmsModule: React.FC<ExperiencesCmsModuleProps> = ({
@@ -54,6 +57,7 @@ export const ExperiencesCmsModule: React.FC<ExperiencesCmsModuleProps> = ({
   onAcceptInvitation,
   onDeclineInvitation,
   topSlot,
+  onImportExperiences,
 }) => {
   const [query, setQuery] = useState('');
   const [elementFilter, setElementFilter] = useState('Todos');
@@ -109,6 +113,17 @@ export const ExperiencesCmsModule: React.FC<ExperiencesCmsModuleProps> = ({
           </p>
         </div>
 
+        <div className="flex flex-wrap items-center gap-2">
+        {onImportExperiences && (
+          <button
+            type="button"
+            onClick={onImportExperiences}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg border border-[#CBD5E1] bg-white hover:bg-[#F8FAFC] text-[#0F291E] text-sm font-bold whitespace-nowrap"
+          >
+            <FileUp className="w-4 h-4" aria-hidden="true" />
+            Importar experiencias
+          </button>
+        )}
         <button
           type="button"
           onClick={onCreateExperience}
@@ -117,6 +132,7 @@ export const ExperiencesCmsModule: React.FC<ExperiencesCmsModuleProps> = ({
           <Plus className="w-4 h-4" aria-hidden="true" />
           Nueva experiencia
         </button>
+        </div>
       </div>
 
       {topSlot}

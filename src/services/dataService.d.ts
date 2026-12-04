@@ -32,6 +32,7 @@ export declare const dataService: {
   ): Promise<Experience[]>;
   buildDuplicateDraft(expId: string): Promise<Omit<Experience, 'id'>>;
   deleteExperience(expId: string): Promise<Experience[]>;
+  importExperience(exp: Experience): Promise<Experience>;
   exportDatabaseJson(): Promise<CmsBackupPayload>;
   importDatabaseJson(payload: {
     hosts: Host[];

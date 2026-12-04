@@ -54,6 +54,21 @@ export interface DeparturePoint {
   hora?: string;
 }
 
+/** Una modalidad de la experiencia (p. ej. Amanecer, Atardecer, Camping). */
+export interface ExperienceModalidad {
+  id: string;
+  nombre: string;
+  desc?: string;
+  duracion: string;
+  /** Precio por persona según el punto de recogida (id del punto → GTQ). */
+  precios: Record<string, number>;
+  itinerario?: Array<{
+    dia: number;
+    titulo: string;
+    eventos: Array<[string, string, string]>;
+  }>;
+}
+
 export interface Experience {
   id: string;
   titulo: string;
@@ -88,6 +103,14 @@ export interface Experience {
   edadMax?: number;
   /** Qué debe llevar el explorador. */
   llevar?: string[];
+  /** Modalidades con su precio por punto e itinerario propio. */
+  modalidadesDetalle?: ExperienceModalidad[];
+  destacados?: string[];
+  noIncluye?: string[];
+  restricciones?: string[];
+  cancelacion?: string;
+  /** Idiomas en los que se ofrece (si no, se usan los del anfitrión). */
+  idiomas?: string[];
   imagenPrincipal: string;
   galeriaImagenes?: string[];
   seRepite?: boolean;

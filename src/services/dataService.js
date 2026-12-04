@@ -711,6 +711,25 @@ export const dataService = {
     };
   },
 
+  /** Guarda una experiencia con su id tal cual (importación; sólo admin). */
+  async importExperience(exp) {
+    assertWritable();
+    const data = await api(`/api/data/experiences/${encodeURIComponent(exp.id)}`, {
+      method: 'PUT',
+      body: exp,
+      auth: true,
+    });
+    const experiences = await this.getExperiences();
+    const exists = experiences.some((e) => e.id === exp.id);
+    writeCollection(
+      STORAGE_KEYS.EXPERIENCES,
+      exists
+        ? experiences.map((e) => (e.id === exp.id ? data.experience : e))
+        : [data.experience, ...experiences],
+    );
+    return data.experience;
+  },
+
   async deleteExperience(expId) {
     assertWritable();
     if (isOnline()) {

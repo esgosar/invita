@@ -518,7 +518,7 @@ export function buildExperienceDetailViewModel(
 
   const basePrice = Math.max(1, Number(experience.precioGTQ) || 100);
 
-  return {
+  const base: ExperienceDetailViewModel = {
     galeria:
       experience.galeriaImagenes !== undefined
         ? buildGallery(experience.imagenPrincipal, customGallery)
@@ -611,6 +611,48 @@ export function buildExperienceDetailViewModel(
     restricciones: ['Seguir siempre las indicaciones del anfitrión'],
     protocolo: protocolMeta.protocolo,
   };
+
+  // Datos propios guardados en la experiencia (p. ej. importados del sitio del anfitrión)
+  if (Array.isArray(experience.destacados) && experience.destacados.length > 0) {
+    base.destacados = experience.destacados;
+  }
+  if (Array.isArray(experience.noIncluye) && experience.noIncluye.length > 0) {
+    base.noIncluye = experience.noIncluye;
+  }
+  if (Array.isArray(experience.restricciones) && experience.restricciones.length > 0) {
+    base.restricciones = experience.restricciones;
+  }
+  if (experience.cancelacion) base.datos.cancelacion = experience.cancelacion;
+  if (Array.isArray(experience.idiomas) && experience.idiomas.length > 0) {
+    base.datos.idiomas = experience.idiomas.join(', ');
+  }
+
+  const mods = Array.isArray(experience.modalidadesDetalle)
+    ? experience.modalidadesDetalle.filter((m) => m && m.id && m.precios)
+    : [];
+  if (mods.length > 0) {
+    const pointIds = new Set(pickupPoints.map((p) => p.id));
+    base.modalidades = mods.map((m) => {
+      const precios: Record<string, number> = {};
+      for (const [k, v] of Object.entries(m.precios)) {
+        if (pointIds.has(k) && Number(v) > 0) precios[k] = Number(v);
+      }
+      // Si la modalidad no trae precio por punto, se usa el precio base en todos
+      if (Object.keys(precios).length === 0) {
+        for (const p of pickupPoints) precios[p.id] = basePrice;
+      }
+      return { id: m.id, nombre: m.nombre, desc: m.desc || '', duracion: m.duracion, precios };
+    });
+    base.itinerarios = Object.fromEntries(
+      mods.map((m) => [
+        m.id,
+        Array.isArray(m.itinerario) && m.itinerario.length > 0
+          ? m.itinerario
+          : base.itinerarios.estandar,
+      ]),
+    );
+  }
+  return base;
 }
 
 export function generateUpcomingDates(experience: Experience): UpcomingDepartureDate[] {
@@ -768,7 +810,12 @@ function namesMatch(a: string, b: string): boolean {
   const x = norm(a);
   const y = norm(b);
   if (!x || !y) return false;
-  return x === y || (y.length >= 4 && x.includes(y)) || (x.length >= 4 && y.includes(x));
+  if (x === y || (y.length >= 4 && x.includes(y)) || (x.length >= 4 && y.includes(x))) return true;
+  // "La Soledad (faldas del volcán)" ≈ "Faldas del volcán: Aldea La Soledad"
+  const core = (t: string) => norm(t.replace(/\(.*?\)/g, '')).replace(/^aldea\s+/, '').trim();
+  const cx = core(a);
+  const cy = core(b);
+  return (cy.length >= 5 && x.includes(cy)) || (cx.length >= 5 && y.includes(cx));
 }
 
 /**

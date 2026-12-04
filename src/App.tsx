@@ -28,6 +28,7 @@ import { TopNavbar } from './components/TopNavbar';
 import { PublicPlatformView } from './components/PublicPlatformView';
 import { HostPublicPage } from './components/HostPublicPage';
 import { ReservationLookupPage } from './components/ReservationLookupPage';
+import { ExperienceImportModal } from './components/ExperienceImportModal';
 import { ReservationsPanel } from './components/ReservationsPanel';
 import { SyncStatusBanner } from './components/SyncStatusBanner';
 import { ExperienceDetailPage } from './components/ExperienceDetailPage';
@@ -67,6 +68,7 @@ export function App() {
   const [remoteStatus, setRemoteStatus] = useState<RemoteStatus>('unknown');
   const [publishingData, setPublishingData] = useState(false);
   const [reservas, setReservas] = useState<Reserva[]>([]);
+  const [importOpen, setImportOpen] = useState(false);
   const [reservasLoading, setReservasLoading] = useState(false);
 
   const navigate = (path: string) => {
@@ -770,6 +772,9 @@ export function App() {
               onPreviewExperience={(exp) => navigate(buildExperiencePath(exp.id))}
               onAcceptInvitation={handleAcceptInvitation}
               onDeclineInvitation={handleDeclineInvitation}
+              onImportExperiences={
+                session?.role === 'admin' ? () => setImportOpen(true) : undefined
+              }
               topSlot={
                 <>
                   <SyncStatusBanner
@@ -920,6 +925,17 @@ export function App() {
             onSave={handleSaveExperience}
           />
 
+          {importOpen && session?.role === 'admin' && (
+              <ExperienceImportModal
+                hosts={hosts}
+                experiences={experiences}
+                onImport={async (exp) => {
+                  await dataService.importExperience(exp);
+                }}
+                onDone={async () => setExperiences(await dataService.getExperiences())}
+                onClose={() => setImportOpen(false)}
+              />
+          )}
           {session?.role === 'admin' && (
             <JsonBackupModal
               isOpen={backupOpen}
